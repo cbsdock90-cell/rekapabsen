@@ -5395,39 +5395,27 @@
 
               <!-- SUB-HALAMAN 2: PENYIMPANAN LAPORAN GAJI -->
               <div id="setting-sub-penyimpanan" class="setting-subpage">
-                <!-- CARD 2: PENYIMPANAN GOOGLE DRIVE -->
+                <!-- CARD 2: FOLDER INDUK PENYIMPANAN GOOGLE DRIVE -->
                 <div class="setting-card">
                   <div class="setting-card-head">
                     <div>
-                      <h3>Penyimpanan Google Drive — Gaji Karyawan Harian</h3>
-                      <p>Pilih atau buat folder Google Drive dan buat Spreadsheet otomatis bernama <strong>Gaji
-                          Harian-dd-MM-yy</strong> yang langsung terisi data awal karyawan harian.</p>
+                      <h3>Folder Induk Penyimpanan Laporan Gaji (Google Drive)</h3>
+                      <p>Tentukan <strong>Folder Induk</strong> penyimpanan seluruh Spreadsheet Laporan Gaji. Saat klik
+                        <strong>Simpan Spreadsheet</strong> di menu <strong>Laporan Gaji Harian</strong>, sistem
+                        otomatis membuat 1 Spreadsheet per bulan (<strong>Laporan Gaji Harian Bulan [Bulan]
+                          [Tahun]</strong>) dan menambahkan sheet baru per tanggal (<strong>Laporan
+                          Gaji-dd-MM-yy</strong>).</p>
                     </div>
                     <button type="button" class="btn" onclick="refreshSettingDriveData()"
-                      title="Muat ulang pengaturan Drive &amp; periode">&#x21bb; Refresh</button>
+                      title="Muat ulang konfigurasi Folder Induk Drive">&#x21bb; Refresh</button>
                   </div>
                   <div class="setting-card-body">
-                    <div class="setting-period-row">
-                      <div class="field">
-                        <label for="filterSettingBulan">Bulan</label>
-                        <select id="filterSettingBulan" onchange="onSettingPeriodFilterChange()"></select>
-                      </div>
-                      <div class="field">
-                        <label for="filterSettingTahun">Tahun</label>
-                        <select id="filterSettingTahun" onchange="onSettingPeriodFilterChange()"></select>
-                      </div>
-                      <div class="field">
-                        <label for="filterSettingMinggu">Minggu</label>
-                        <select id="filterSettingMinggu" onchange="onSettingPeriodFilterChange()"></select>
-                      </div>
-                    </div>
-
                     <div class="kh-drive-left">
                       <div class="field kh-drive-input-field">
-                        <label for="khDriveFolderInput">Folder Google Drive Penyimpanan (Link / ID Folder / Nama
-                          Folder)</label>
+                        <label for="khDriveFolderInput">Folder Induk Google Drive Penyimpanan Laporan Gaji (Link / ID
+                          Folder / Nama Folder)</label>
                         <input id="khDriveFolderInput" type="text"
-                          placeholder="Tempel link/ID folder Google Drive atau ketik nama folder baru..."
+                          placeholder="Tempel link/ID folder Google Drive atau ketik nama folder induk..."
                           onchange="onDriveFolderInputChange()" />
                       </div>
                       <button type="button" id="khOpenFolderPickerBtn" class="kh-drive-btn-sec"
@@ -5438,16 +5426,16 @@
                         onclick="openGoogleDriveDirect()" title="Buka Google Drive di tab baru">
                         &#x2197; Buka Google Drive
                       </button>
-                      <button type="button" id="khCreateDriveBtn" class="kh-drive-btn"
-                        onclick="createKoreksiDriveSpreadsheet()"
-                        title="Buat Folder &amp; Spreadsheet baru lalu simpan data asli seluruh karyawan harian">
-                        &#x1F4C4; Buat Spreadsheet &amp; Isi Data Awal
+                      <button type="button" id="khSaveParentFolderBtn" class="kh-drive-btn"
+                        onclick="saveSettingParentFolder()"
+                        title="Simpan Folder Induk Google Drive sebagai lokasi penyimpanan seluruh Spreadsheet Laporan Gaji">
+                        &#x1F4BE; Simpan Folder Induk
                       </button>
                     </div>
 
                     <div id="khDriveStatusArea" class="kh-drive-status">
-                      <span class="kh-drive-pill idle">Sheet otomatis: <strong id="khAutoSheetNamePreview">Gaji
-                          Harian-...</strong></span>
+                      <span class="kh-drive-pill idle">Format otomatis: <strong>Laporan Gaji Harian Bulan [Bulan]
+                          [Tahun]</strong> &bull; Sheet: <strong>Laporan Gaji-dd-MM-yy</strong></span>
                     </div>
                     <div id="khDriveFeedback" class="kh-drive-feedback"></div>
                   </div>
@@ -5456,27 +5444,27 @@
                 <div class="setting-card">
                   <div class="setting-card-head">
                     <div>
-                      <h3>Daftar Spreadsheet Gaji Harian Tersimpan di Drive</h3>
-                      <p>Spreadsheet yang sudah dibuat per periode (hasil koreksi dari menu <strong>Koreksi Gaji
-                          Harian</strong> otomatis tersimpan ke sheet periode terkait).</p>
+                      <h3>Daftar Spreadsheet Laporan Gaji Tersimpan di Drive</h3>
+                      <p>Setiap bulan otomatis dikelompokkan dalam 1 Spreadsheet, dengan tab sheet mingguan sesuai
+                        tanggal penyimpanan (<strong>Laporan Gaji-dd-MM-yy</strong>).</p>
                     </div>
                   </div>
                   <div style="overflow-x:auto;">
                     <table class="setting-history-table">
                       <thead>
                         <tr>
-                          <th>Periode</th>
-                          <th>Nama Sheet</th>
-                          <th>Folder Drive</th>
-                          <th>Karyawan</th>
-                          <th>Dibuat</th>
+                          <th>Bulan</th>
+                          <th>Nama Spreadsheet</th>
+                          <th>Sheet Tersimpan</th>
+                          <th>Folder Induk</th>
+                          <th>Terakhir Disimpan</th>
                           <th style="text-align:right;">Aksi</th>
                         </tr>
                       </thead>
                       <tbody id="settingDriveHistoryBody">
                         <tr>
                           <td colspan="6" style="text-align:center; padding:22px; color:#64748b;">Belum ada spreadsheet
-                            gaji harian yang dibuat.</td>
+                            laporan gaji yang disimpan.</td>
                         </tr>
                       </tbody>
                     </table>
@@ -6104,7 +6092,7 @@
 
   <script>
     // Web App URL Google Apps Script (API JSON)
-    const API_URL = 'https://script.google.com/macros/s/AKfycby1ab577uyAC_ucs39KDi5likqFgFV5uCkdZ6rcsrasGxLOPyC-Z07Nb-hCaJ31_JsN/exec';
+    const API_URL = 'https://script.google.com/macros/s/AKfycbzZiVDKbl25BqCAFpZJYIDJhPP5ofy0iLFmq9zvenOTqfc2yP2Fkz2oxy9KdXJpe-36/exec';
 
     let currentData = null;
     let bulananData = null;
@@ -9616,7 +9604,76 @@
       driveGajiHarianConfig.defaultFolderUrl = folderObj.url || '';
       saveDriveConfigLocalCache(driveGajiHarianConfig);
       closeDriveFolderPickerModal();
-      setDriveFeedback('success', 'Folder tujuan dipilih: "' + (folderObj.name || val) + '". Klik "Buat Spreadsheet & Isi Data Awal" untuk menyimpan data gaji.');
+      renderKoreksiDriveStatus();
+      saveSettingParentFolder(true);
+    }
+
+    function saveSettingParentFolder(silentConfirm) {
+      const inp = document.getElementById('khDriveFolderInput');
+      const folderVal = inp ? String(inp.value || '').trim() : '';
+      if (!folderVal) {
+        setDriveFeedback('error', 'Masukkan Link/ID Folder atau Nama Folder Induk Google Drive terlebih dahulu.');
+        if (inp) inp.focus();
+        return;
+      }
+
+      const btn = document.getElementById('khSaveParentFolderBtn');
+      if (btn) btn.disabled = true;
+      setDriveFeedback('info', 'Menyimpan Folder Induk penyimpanan ke Google Drive...');
+
+      const onSuccess = function (res) {
+        if (btn) btn.disabled = false;
+        if (!res || res.error) {
+          const msg = (res && res.error) ? res.error : 'Gagal menyimpan Folder Induk.';
+          setDriveFeedback('error', msg);
+          if (!silentConfirm) {
+            showAppAlert({ type: 'error', title: 'Gagal Menyimpan Folder', text: msg });
+          }
+          return;
+        }
+        if (res.config && typeof res.config === 'object') {
+          driveGajiHarianConfig = Object.assign({ defaultFolderInput: '', byPeriod: {}, laporanByMonth: {} }, res.config);
+        } else if (res.folder) {
+          driveGajiHarianConfig.defaultFolderInput = res.folder.url || folderVal;
+          driveGajiHarianConfig.defaultFolderId = res.folder.id || '';
+          driveGajiHarianConfig.defaultFolderName = res.folder.name || '';
+          driveGajiHarianConfig.defaultFolderUrl = res.folder.url || '';
+        }
+        if (inp && driveGajiHarianConfig.defaultFolderInput) {
+          inp.value = driveGajiHarianConfig.defaultFolderInput;
+        }
+        saveDriveConfigLocalCache(driveGajiHarianConfig);
+        renderKoreksiDriveStatus();
+        setDriveFeedback('success', res.message || ('Folder Induk "' + (driveGajiHarianConfig.defaultFolderName || folderVal) + '" berhasil disimpan.'));
+        if (!silentConfirm) {
+          showAppAlert({
+            type: 'success',
+            title: 'Folder Induk Disimpan!',
+            text: res.message || 'Folder Induk penyimpanan Laporan Gaji berhasil disimpan.'
+          });
+        }
+      };
+
+      const onFailure = function (err) {
+        if (btn) btn.disabled = false;
+        const msg = (err && err.message) ? err.message : String(err);
+        setDriveFeedback('error', msg);
+        if (!silentConfirm) {
+          showAppAlert({ type: 'error', title: 'Gagal Menyimpan Folder', text: msg });
+        }
+      };
+
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler(onSuccess)
+          .withFailureHandler(onFailure)
+          .saveDriveParentFolder(folderVal);
+        return;
+      }
+
+      postKaryawanApi({ action: 'saveDriveParentFolder', folderInput: folderVal })
+        .then(onSuccess)
+        .catch(onFailure);
     }
 
     function selectCurrentDriveFolder() {
@@ -9693,6 +9750,14 @@
       el.textContent = text;
     }
 
+    function getTodayLaporanSheetNamePreview() {
+      const now = new Date();
+      const dd = String(now.getDate()).padStart(2, '0');
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const yy = String(now.getFullYear()).slice(-2);
+      return 'Laporan Gaji-' + dd + '-' + mm + '-' + yy;
+    }
+
     function renderKoreksiDriveStatus() {
       const statusEl = document.getElementById('khDriveStatusArea');
       const inp = document.getElementById('khDriveFolderInput');
@@ -9701,18 +9766,24 @@
       }
       if (!statusEl) return;
 
-      const rec = getActiveDriveGajiRecord();
-      const autoName = getTodaySheetTitlePreview();
-      if (rec && rec.spreadsheetUrl) {
+      const folderName = (driveGajiHarianConfig && driveGajiHarianConfig.defaultFolderName) || '';
+      const folderUrl = (driveGajiHarianConfig && driveGajiHarianConfig.defaultFolderUrl) || '';
+      const p = getActivePeriodInfo();
+      const now = new Date();
+      const bulanPreview = p.bulan || BULAN_INDO[now.getMonth()];
+      const tahunPreview = p.tahun || String(now.getFullYear());
+      const filePreview = 'Laporan Gaji Harian Bulan ' + bulanPreview + ' ' + tahunPreview;
+      const sheetPreview = getTodayLaporanSheetNamePreview();
+
+      if (folderName || folderUrl) {
         statusEl.innerHTML =
-          '<span class="kh-drive-pill ready">&#x2713; Folder: ' + escapeHtml(rec.folderName || '-') + ' &bull; Sheet: ' + escapeHtml(rec.sheetName || autoName) + ' (' + escapeHtml(String(rec.rowCount || 0)) + ' karyawan)</span>'
-          + '<a class="kh-drive-link" href="' + escapeHtml(rec.spreadsheetUrl) + '" target="_blank" rel="noopener">&#x1F4C4; Buka Spreadsheet &#x2197;</a>'
-          + (rec.folderUrl ? ('<a class="kh-drive-link" href="' + escapeHtml(rec.folderUrl) + '" target="_blank" rel="noopener">&#x1F4C1; Buka Folder &#x2197;</a>') : '');
+          '<span class="kh-drive-pill ready">&#x2713; Folder Induk Aktif: <strong>' + escapeHtml(folderName || 'Folder Terpilih') + '</strong></span>'
+          + (folderUrl ? ('<a class="kh-drive-link" href="' + escapeHtml(folderUrl) + '" target="_blank" rel="noopener">&#x1F4C1; Buka Folder &#x2197;</a>') : '')
+          + '<span class="kh-drive-pill idle">File bulan ini: <strong>' + escapeHtml(filePreview) + '</strong> &bull; Sheet: <strong>' + escapeHtml(sheetPreview) + '</strong></span>';
       } else {
-        const p = getActivePeriodInfo();
-        const pLabel = (p.bulan && p.tahun && p.minggu) ? (p.bulan + ' ' + p.tahun + ' • ' + p.minggu) : 'periode aktif';
         statusEl.innerHTML =
-          '<span class="kh-drive-pill idle">Nama sheet otomatis: <strong>' + escapeHtml(autoName) + '</strong> (' + escapeHtml(pLabel) + ')</span>';
+          '<span class="kh-drive-pill warn">Belum ada Folder Induk dipilih</span>'
+          + '<span class="kh-drive-pill idle">File otomatis: <strong>' + escapeHtml(filePreview) + '</strong> &bull; Sheet: <strong>' + escapeHtml(sheetPreview) + '</strong></span>';
       }
       renderSettingDriveHistory();
     }
@@ -9720,23 +9791,50 @@
     function renderSettingDriveHistory() {
       const tbody = document.getElementById('settingDriveHistoryBody');
       if (!tbody) return;
-      const byPeriod = (driveGajiHarianConfig && driveGajiHarianConfig.byPeriod) || {};
-      const entries = Object.keys(byPeriod).map(k => byPeriod[k]).filter(r => r && r.spreadsheetUrl);
-      if (entries.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:22px; color:#64748b;">Belum ada spreadsheet gaji harian yang dibuat.</td></tr>';
+      const laporanByMonth = (driveGajiHarianConfig && driveGajiHarianConfig.laporanByMonth) || {};
+      const monthEntries = Object.keys(laporanByMonth).map(k => laporanByMonth[k]).filter(r => r && r.spreadsheetUrl);
+
+      if (monthEntries.length > 0) {
+        monthEntries.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+        tbody.innerHTML = monthEntries.map(rec => {
+          const bulanTxt = [rec.bulan, rec.tahun].filter(Boolean).join(' ') || '-';
+          const sheetsList = Array.isArray(rec.sheetNames) && rec.sheetNames.length > 0
+            ? rec.sheetNames
+            : (rec.latestSheetName ? [rec.latestSheetName] : []);
+          const sheetBadges = sheetsList.map(sn => '<span class="kh-drive-pill idle" style="margin:2px 4px 2px 0; font-size:11px; padding:2px 8px;">' + escapeHtml(sn) + '</span>').join('');
+          const openUrl = rec.latestSheetUrl || rec.spreadsheetUrl;
+          return '<tr>'
+            + '<td><strong>' + escapeHtml(bulanTxt) + '</strong></td>'
+            + '<td>' + escapeHtml(rec.fileName || '-') + '</td>'
+            + '<td>' + (sheetBadges || '-') + '</td>'
+            + '<td>' + escapeHtml(rec.folderName || '-') + '</td>'
+            + '<td style="font-size:11.5px; color:#64748b;">' + escapeHtml(rec.updatedAt || '-') + '</td>'
+            + '<td style="text-align:right; white-space:nowrap;">'
+            + '<a class="kh-drive-link" href="' + escapeHtml(openUrl) + '" target="_blank" rel="noopener" style="margin-right:6px;">&#x1F4C4; Buka Sheet &#x2197;</a>'
+            + (rec.folderUrl ? ('<a class="kh-drive-link" href="' + escapeHtml(rec.folderUrl) + '" target="_blank" rel="noopener">&#x1F4C1; Folder &#x2197;</a>') : '')
+            + '</td>'
+            + '</tr>';
+        }).join('');
         return;
       }
-      entries.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
-      tbody.innerHTML = entries.map(rec => {
+
+      const byPeriod = (driveGajiHarianConfig && driveGajiHarianConfig.byPeriod) || {};
+      const legacyEntries = Object.keys(byPeriod).map(k => byPeriod[k]).filter(r => r && r.spreadsheetUrl);
+      if (legacyEntries.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:22px; color:#64748b;">Belum ada spreadsheet laporan gaji yang disimpan. Buka menu <strong>Laporan Gaji Harian</strong> lalu klik <strong>Simpan Spreadsheet</strong>.</td></tr>';
+        return;
+      }
+      legacyEntries.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+      tbody.innerHTML = legacyEntries.map(rec => {
         const periodeTxt = [rec.bulan, rec.tahun, rec.minggu].filter(Boolean).join(' • ') || '-';
         return '<tr>'
           + '<td><strong>' + escapeHtml(periodeTxt) + '</strong></td>'
-          + '<td>' + escapeHtml(rec.sheetName || '-') + '</td>'
+          + '<td>' + escapeHtml(rec.fileName || rec.sheetName || '-') + '</td>'
+          + '<td><span class="kh-drive-pill idle" style="font-size:11px; padding:2px 8px;">' + escapeHtml(rec.sheetName || '-') + '</span></td>'
           + '<td>' + escapeHtml(rec.folderName || '-') + '</td>'
-          + '<td>' + escapeHtml(String(rec.rowCount || 0)) + ' orang</td>'
           + '<td style="font-size:11.5px; color:#64748b;">' + escapeHtml(rec.createdAt || '-') + '</td>'
           + '<td style="text-align:right; white-space:nowrap;">'
-          + '<a class="kh-drive-link" href="' + escapeHtml(rec.spreadsheetUrl) + '" target="_blank" rel="noopener" style="margin-right:6px;">&#x1F4C4; Sheet &#x2197;</a>'
+          + '<a class="kh-drive-link" href="' + escapeHtml(rec.spreadsheetUrl) + '" target="_blank" rel="noopener" style="margin-right:6px;">&#x1F4C4; Buka Sheet &#x2197;</a>'
           + (rec.folderUrl ? ('<a class="kh-drive-link" href="' + escapeHtml(rec.folderUrl) + '" target="_blank" rel="noopener">&#x1F4C1; Folder &#x2197;</a>') : '')
           + '</td>'
           + '</tr>';
@@ -9744,24 +9842,16 @@
     }
 
     function onSettingPeriodFilterChange() {
-      const bulan = document.getElementById('filterSettingBulan').value;
-      const tahun = document.getElementById('filterSettingTahun').value;
-      const minggu = document.getElementById('filterSettingMinggu').value;
-      loadData({ bulan: bulan, tahun: tahun, minggu: minggu });
-    }
-
-    function refreshSettingDriveData() {
       const bulanEl = document.getElementById('filterSettingBulan');
       const tahunEl = document.getElementById('filterSettingTahun');
       const mingguEl = document.getElementById('filterSettingMinggu');
-      const filterParams = (bulanEl && bulanEl.value)
-        ? { bulan: bulanEl.value, tahun: tahunEl.value, minggu: mingguEl.value }
-        : null;
+      if (!bulanEl || !tahunEl || !mingguEl) return;
+      loadData({ bulan: bulanEl.value, tahun: tahunEl.value, minggu: mingguEl.value });
+    }
+
+    function refreshSettingDriveData() {
       loadPerusahaanData(true);
-      loadKaryawanData(false);
-      loadGajiHarianMaster(true);
       loadDriveGajiHarianConfig(true);
-      loadData(filterParams);
     }
 
     function setPerusahaanFeedback(msg, kind) {
@@ -10871,11 +10961,16 @@
         || '';
       const folderDisplay = (driveGajiHarianConfig && driveGajiHarianConfig.defaultFolderName)
         || (folderInput ? folderInput : 'Folder Default (Gaji Karyawan Harian)');
+      const now = new Date();
+      const targetBulan = period.bulan || BULAN_INDO[now.getMonth()];
+      const targetTahun = period.tahun || String(now.getFullYear());
+      const monthlyFilePreview = 'Laporan Gaji Harian Bulan ' + targetBulan + ' ' + targetTahun;
+      const sheetNamePreview = getTodayLaporanSheetNamePreview();
 
       const payload = {
         folderInput: folderInput,
-        bulan: period.bulan || '',
-        tahun: period.tahun || '',
+        bulan: targetBulan,
+        tahun: targetTahun,
         minggu: period.minggu || '',
         titleText: titleText,
         rows: lastRenderedLaporanRows,
@@ -10890,12 +10985,12 @@
       showAppAlert({
         type: 'confirm',
         title: 'Simpan Laporan ke Spreadsheet?',
-        text: 'Laporan Gaji Harian akan disimpan sebagai file Google Spreadsheet baru pada folder yang diatur di menu Setting.',
+        text: 'Jika Spreadsheet bulan ini belum ada di Folder Induk, sistem akan membuatnya otomatis. Jika sudah ada, sistem akan menambahkan sheet baru sesuai tanggal hari ini.',
         summaryHtml:
-          '<div><span>Folder Tujuan</span><strong>' + escapeHtml(folderDisplay) + '</strong></div>'
-          + '<div><span>Periode</span><strong>' + escapeHtml([period.bulan, period.tahun, period.minggu].filter(Boolean).join(' • ') || '-') + '</strong></div>'
-          + '<div><span>Jumlah Karyawan</span><strong>' + escapeHtml(String(lastRenderedLaporanRows.length)) + ' orang (' + escapeHtml(sortLabel) + ')</strong></div>'
-          + '<div><span>Penandatangan</span><strong>' + escapeHtml([dirKeuangan, mengetahui, menyetujui].filter(Boolean).join(' / ') || '-') + '</strong></div>',
+          '<div><span>Folder Induk</span><strong>' + escapeHtml(folderDisplay) + '</strong></div>'
+          + '<div><span>File Bulanan</span><strong>' + escapeHtml(monthlyFilePreview) + '</strong></div>'
+          + '<div><span>Nama Sheet</span><strong>' + escapeHtml(sheetNamePreview) + '</strong></div>'
+          + '<div><span>Jumlah Karyawan</span><strong>' + escapeHtml(String(lastRenderedLaporanRows.length)) + ' orang (' + escapeHtml(sortLabel) + ')</strong></div>',
         confirmText: 'Ya, Simpan ke Drive',
         cancelText: 'Batal',
         onConfirm: function () {
@@ -10910,7 +11005,7 @@
       showAppAlert({
         type: 'loading',
         title: 'Menyimpan ke Google Drive...',
-        text: 'Mohon tunggu sebentar, sedang membuat file Spreadsheet Laporan Gaji Harian.'
+        text: 'Mengecek Spreadsheet bulan ' + (payload.bulan || '') + ' ' + (payload.tahun || '') + ' di Folder Induk dan menyimpan sheet baru...'
       });
 
       const onSuccess = function (res) {
@@ -10921,16 +11016,26 @@
           showAppAlert({ type: 'error', title: 'Gagal Menyimpan', text: msg });
           return;
         }
+        if (res.config && typeof res.config === 'object') {
+          driveGajiHarianConfig = Object.assign({ defaultFolderInput: '', byPeriod: {}, laporanByMonth: {} }, res.config);
+          saveDriveConfigLocalCache(driveGajiHarianConfig);
+          renderKoreksiDriveStatus();
+        }
         appAlertLocked = false;
+        const statusTitle = res.isNewSpreadsheet
+          ? 'Spreadsheet Bulanan Baru Dibuat!'
+          : (res.isNewSheet ? 'Sheet Baru Berhasil Ditambahkan!' : 'Sheet Laporan Berhasil Diperbarui!');
+        const sheetsCount = Array.isArray(res.sheetNames) ? res.sheetNames.length : 1;
         showAppAlert({
           type: 'success',
-          title: 'Spreadsheet Berhasil Disimpan!',
+          title: statusTitle,
           text: res.message || 'Laporan Gaji Harian berhasil disimpan ke Google Drive.',
           summaryHtml:
             '<div><span>Nama File</span><strong>' + escapeHtml(res.fileName || '-') + '</strong></div>'
-            + '<div><span>Folder Drive</span><strong>' + escapeHtml(res.folderName || '-') + '</strong></div>'
+            + '<div><span>Sheet Disimpan</span><strong>' + escapeHtml(res.sheetName || '-') + ' (' + sheetsCount + ' sheet di file ini)</strong></div>'
+            + '<div><span>Folder Induk</span><strong>' + escapeHtml(res.folderName || '-') + '</strong></div>'
             + '<div style="justify-content:center; gap:8px; padding-top:4px;">'
-            + (res.spreadsheetUrl ? ('<a class="kh-drive-link" href="' + escapeHtml(res.spreadsheetUrl) + '" target="_blank" rel="noopener">&#x1F4C4; Buka Spreadsheet &#x2197;</a>') : '')
+            + (res.spreadsheetUrl ? ('<a class="kh-drive-link" href="' + escapeHtml(res.spreadsheetUrl) + '" target="_blank" rel="noopener">&#x1F4C4; Buka Sheet &#x2197;</a>') : '')
             + (res.folderUrl ? ('<a class="kh-drive-link" href="' + escapeHtml(res.folderUrl) + '" target="_blank" rel="noopener">&#x1F4C1; Buka Folder &#x2197;</a>') : '')
             + '</div>'
         });
