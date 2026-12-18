@@ -4339,6 +4339,540 @@
         height: 54px !important;
       }
     }
+
+    /* Dark-Navy Modal Edit Gaji Karyawan Harian (Sheet: GJKaryHarian) */
+    .ghe-modal-card {
+      background: #0f1b33;
+      color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 16px;
+      width: 100%;
+      max-width: 720px;
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 24px 64px rgba(2, 6, 23, 0.65);
+      overflow: hidden;
+      animation: modalIn 0.16s ease-out;
+    }
+
+    .ghe-header {
+      padding: 18px 22px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: #0c172c;
+    }
+
+    .ghe-header-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .ghe-header-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: rgba(14, 165, 233, 0.18);
+      color: #38bdf8;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .ghe-header h2 {
+      font-size: 17px;
+      font-weight: 700;
+      color: #f8fafc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .ghe-close {
+      background: transparent;
+      border: none;
+      color: #94a3b8;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      font-size: 20px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .ghe-close:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
+    }
+
+    .ghe-body {
+      padding: 20px 22px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .ghe-sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.22);
+      margin-bottom: 12px;
+    }
+
+    .ghe-sec-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      color: #38bdf8;
+    }
+
+    .ghe-sec-hint {
+      font-size: 11.5px;
+      color: #94a3b8;
+    }
+
+    .ghe-kbd {
+      display: inline-block;
+      background: rgba(148, 163, 184, 0.18);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      color: #e2e8f0;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 4px;
+      margin: 0 2px;
+    }
+
+    .ghe-identity-wrap {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .ghe-identity-wrap .emp-avatar {
+      width: 60px;
+      height: 60px;
+      font-size: 20px;
+      border: 2px solid rgba(56, 189, 248, 0.45);
+      flex-shrink: 0;
+    }
+
+    .ghe-id-grid {
+      flex: 1;
+      min-width: 0;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .ghe-field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .ghe-field label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #94a3b8;
+    }
+
+    .ghe-field label .req {
+      color: #f87171;
+      margin-left: 2px;
+    }
+
+    .ghe-input {
+      height: 40px;
+      padding: 0 13px;
+      border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      background: #1a2a4a;
+      color: #f8fafc;
+      font-size: 13.5px;
+      font-weight: 600;
+      font-family: inherit;
+      outline: none;
+      width: 100%;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    .ghe-input[readonly] {
+      background: #172542;
+      color: #e2e8f0;
+      cursor: default;
+    }
+
+    .ghe-input.editable {
+      background: #0b1426;
+      border-color: rgba(56, 189, 248, 0.45);
+      color: #ffffff;
+    }
+
+    .ghe-input.editable:focus {
+      border-color: #0ea5e9;
+      box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.22);
+    }
+
+    .ghe-input.cyan {
+      color: #38bdf8;
+      background: #162646;
+    }
+
+    .ghe-salary-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .ghe-summary-box {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.12), rgba(15, 23, 42, 0.65));
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 12px;
+      padding: 15px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .ghe-summary-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #e2e8f0;
+    }
+
+    .ghe-summary-sub {
+      font-size: 11.5px;
+      color: #94a3b8;
+      margin-top: 3px;
+    }
+
+    .ghe-summary-val {
+      font-size: 22px;
+      font-weight: 800;
+      color: #38bdf8;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ghe-msg {
+      padding: 10px 13px;
+      border-radius: 9px;
+      font-size: 12.5px;
+      font-weight: 500;
+      display: none;
+    }
+
+    .ghe-msg.show {
+      display: block;
+    }
+
+    .ghe-msg.warn {
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      color: #fcd34d;
+    }
+
+    .ghe-msg.error {
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+
+    .ghe-msg.success {
+      background: rgba(34, 197, 94, 0.16);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      color: #86efac;
+    }
+
+    .ghe-footer {
+      padding: 14px 22px 18px;
+      border-top: 1px solid rgba(148, 163, 184, 0.14);
+      background: #0c172c;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .ghe-footer-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-left: auto;
+    }
+
+    .ghe-btn-cancel {
+      height: 38px;
+      padding: 0 16px;
+      border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(255, 255, 255, 0.04);
+      color: #cbd5e1;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .ghe-btn-cancel:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
+    }
+
+    .ghe-btn-save {
+      height: 38px;
+      padding: 0 18px;
+      border-radius: 10px;
+      border: none;
+      background: linear-gradient(135deg, #0ea5e9, #0284c7);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      box-shadow: 0 6px 18px rgba(14, 165, 233, 0.35);
+    }
+
+    .ghe-btn-save:hover {
+      filter: brightness(1.06);
+    }
+
+    .ghe-btn-save:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    .ghe-btn-del {
+      height: 38px;
+      padding: 0 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      background: rgba(239, 68, 68, 0.16);
+      color: #fca5a5;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .ghe-btn-del:hover {
+      background: #ef4444;
+      color: #ffffff;
+    }
+
+    .ghe-btn-del:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    @media (max-width: 640px) {
+      .ghe-identity-wrap {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+
+      .ghe-id-grid,
+      .ghe-salary-grid {
+        grid-template-columns: 1fr;
+        width: 100%;
+      }
+
+      .ghe-summary-box {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+    }
+
+    /* Profile + Salary View Modal (Gaji Karyawan Harian — Tombol Lihat) */
+    .ghv-hero {
+      background: linear-gradient(135deg, #0f2552 0%, #1b3a75 60%, #1d4ed8 100%);
+      color: #ffffff;
+      border-radius: 14px;
+      padding: 18px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      box-shadow: 0 8px 22px rgba(16, 42, 92, 0.2);
+    }
+
+    .ghv-hero-left {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+      min-width: 0;
+    }
+
+    .ghv-hero-left .emp-avatar {
+      width: 74px;
+      height: 74px;
+      font-size: 24px;
+      border: 3px solid rgba(255, 255, 255, 0.45);
+      box-shadow: 0 6px 18px rgba(2, 6, 23, 0.35);
+      flex-shrink: 0;
+    }
+
+    .ghv-hero-name {
+      font-size: 19px;
+      font-weight: 800;
+      line-height: 1.2;
+      color: #ffffff;
+    }
+
+    .ghv-hero-sub {
+      font-size: 12.5px;
+      color: #cbd5e1;
+      margin-top: 3px;
+    }
+
+    .ghv-hero-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 7px;
+    }
+
+    .ghv-hero-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+    }
+
+    .ghv-hero-rate {
+      background: rgba(16, 185, 129, 0.18);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      border-radius: 12px;
+      padding: 10px 16px;
+      text-align: right;
+      min-width: 175px;
+    }
+
+    .ghv-hero-rate .lbl {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #a7f3d0;
+    }
+
+    .ghv-hero-rate .val {
+      font-size: 21px;
+      font-weight: 800;
+      color: #ffffff;
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ghv-salary-cards {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .ghv-sal-card {
+      border-radius: 12px;
+      padding: 14px 16px;
+      border: 1px solid var(--slate-200);
+      background: var(--slate-50);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .ghv-sal-card.pokok {
+      background: linear-gradient(135deg, #ecfdf5, #f0fdf4);
+      border-color: #a7f3d0;
+    }
+
+    .ghv-sal-card.lembur {
+      background: linear-gradient(135deg, #eff6ff, #f0f9ff);
+      border-color: #bae6fd;
+    }
+
+    .ghv-sal-card .lbl {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.35px;
+      color: var(--slate-600);
+    }
+
+    .ghv-sal-card .val {
+      font-size: 20px;
+      font-weight: 800;
+      margin-top: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ghv-sal-card.pokok .val {
+      color: #047857;
+    }
+
+    .ghv-sal-card.lembur .val {
+      color: #0369a1;
+    }
+
+    .ghv-sal-card .sub {
+      font-size: 11px;
+      color: var(--slate-500);
+      margin-top: 2px;
+    }
+
+    .ghv-sec-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.45px;
+      color: var(--navy-800);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    @media (max-width: 640px) {
+      .ghv-salary-cards {
+        grid-template-columns: 1fr;
+      }
+
+      .ghv-hero-rate {
+        width: 100%;
+        text-align: left;
+      }
+    }
   </style>
 </head>
 
@@ -5404,7 +5938,8 @@
                         <strong>Simpan Spreadsheet</strong> di menu <strong>Laporan Gaji Harian</strong>, sistem
                         otomatis membuat 1 Spreadsheet per bulan (<strong>Laporan Gaji Harian Bulan [Bulan]
                           [Tahun]</strong>) dan menambahkan sheet baru per tanggal (<strong>Laporan
-                          Gaji-dd-MM-yy</strong>).</p>
+                          Gaji-dd-MM-yy</strong>).
+                      </p>
                     </div>
                     <button type="button" class="btn" onclick="refreshSettingDriveData()"
                       title="Muat ulang konfigurasi Folder Induk Drive">&#x21bb; Refresh</button>
@@ -5988,6 +6523,144 @@
     </div>
   </div>
 
+  <!-- Modal Detail Profil & Data Gaji Karyawan Harian (Tombol Lihat) -->
+  <div id="gajiHarianViewModal" class="modal-backdrop hidden"
+    onclick="onKaryawanModalBackdrop(event, 'gajiHarianViewModal')">
+    <div class="modal-card" style="max-width: 720px;" role="dialog" aria-modal="true" aria-labelledby="ghvModalTitle">
+      <div class="modal-header">
+        <div>
+          <h2 id="ghvModalTitle">PROFIL &amp; DATA GAJI KARYAWAN HARIAN</h2>
+          <div class="modal-meta">
+            <span id="ghvModalNik" class="modal-badge">NIK: -</span>
+            <span id="ghvModalBagian" class="modal-badge">-</span>
+            <span>Sheet: DataKaryawan &amp; GJKaryHarian</span>
+          </div>
+        </div>
+        <button class="modal-close" onclick="closeGajiHarianViewModal()" title="Tutup">&times;</button>
+      </div>
+      <div id="ghvModalBody" class="modal-body"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" onclick="closeGajiHarianViewModal()">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Edit Gaji Karyawan Harian (Sheet GJKaryHarian — Hanya Edit & Hapus, Tidak Bisa Tambah) -->
+  <div id="gajiHarianEditModal" class="modal-backdrop hidden"
+    onclick="onKaryawanModalBackdrop(event, 'gajiHarianEditModal')">
+    <div class="ghe-modal-card" role="dialog" aria-modal="true" aria-labelledby="gheModalTitle">
+      <div class="ghe-header">
+        <div class="ghe-header-left">
+          <div class="ghe-header-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+              stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10" />
+              <polyline points="12 6 12 12 16 14" />
+            </svg>
+          </div>
+          <h2 id="gheModalTitle">Edit Gaji Harian</h2>
+        </div>
+        <button type="button" class="ghe-close" onclick="closeGajiHarianEditModal()" title="Tutup">&times;</button>
+      </div>
+
+      <form id="gajiHarianEditForm" onsubmit="submitGajiHarianEditForm(event)">
+        <input type="hidden" id="gheRowNumber" value="" />
+        <div class="ghe-body">
+          <div id="gheStatusMsg" class="ghe-msg"></div>
+
+          <!-- IDENTITAS KARYAWAN HARIAN + FOTO -->
+          <div>
+            <div class="ghe-sec-head">
+              <div class="ghe-sec-title">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                  <circle cx="12" cy="7" r="4" />
+                </svg>
+                IDENTITAS KARYAWAN HARIAN (KOLOM A &ndash; B &bull; SHEET: GJKARYHARIAN)
+              </div>
+            </div>
+            <div class="ghe-identity-wrap">
+              <div id="ghePhotoSlot"></div>
+              <div class="ghe-id-grid">
+                <div class="ghe-field">
+                  <label for="gheNik">NIK (Kolom A)</label>
+                  <input id="gheNik" class="ghe-input" type="text" readonly />
+                </div>
+                <div class="ghe-field">
+                  <label for="gheNama">Nama Karyawan (Kolom B)</label>
+                  <input id="gheNama" class="ghe-input" type="text" readonly />
+                </div>
+                <div class="ghe-field">
+                  <label for="gheBagian">Bagian</label>
+                  <input id="gheBagian" class="ghe-input" type="text" readonly />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- DATA GAJI HARIAN (KOLOM C - D) -->
+          <div>
+            <div class="ghe-sec-head">
+              <div class="ghe-sec-title" style="color:#34d399;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <rect x="2" y="6" width="20" height="12" rx="2" />
+                  <circle cx="12" cy="12" r="2" />
+                </svg>
+                DATA GAJI HARIAN (KOLOM C &ndash; D)
+              </div>
+              <div class="ghe-sec-hint">Tekan <span class="ghe-kbd">ENTER</span> untuk simpan perubahan</div>
+            </div>
+
+            <div class="ghe-salary-grid">
+              <div class="ghe-field">
+                <label for="gheGajiPokok">C. Gaji Pokok (Rp.) <span class="req">*</span></label>
+                <input id="gheGajiPokok" class="ghe-input editable" type="text" inputmode="numeric" placeholder="Rp. 0"
+                  oninput="onGajiHarianPokokInput()" onfocus="this.select()" />
+              </div>
+              <div class="ghe-field">
+                <label for="gheLemburPerJam">D. Lembur Per Jam (Otomatis: Gaji Pokok &divide; 7)</label>
+                <input id="gheLemburPerJam" class="ghe-input cyan" type="text" readonly value="Rp. 0" />
+              </div>
+            </div>
+          </div>
+
+          <!-- RINGKASAN MASTER TARIF HARIAN -->
+          <div class="ghe-summary-box">
+            <div>
+              <div class="ghe-summary-title">Ringkasan Master Tarif Harian</div>
+              <div id="gheSummarySub" class="ghe-summary-sub">Gaji Pokok Rp. 0 / hari &bull; Lembur (&divide; 7) Rp. 0 /
+                jam</div>
+            </div>
+            <div id="gheSummaryVal" class="ghe-summary-val">Rp. 0</div>
+          </div>
+        </div>
+
+        <div class="ghe-footer">
+          <button type="button" id="gheDeleteBtn" class="ghe-btn-del" onclick="confirmDeleteGajiHarianMaster()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <polyline points="3 6 5 6 21 6" />
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+              <path d="M10 11v6" />
+              <path d="M14 11v6" />
+            </svg>
+            Hapus Data Gaji
+          </button>
+          <div class="ghe-footer-right">
+            <button type="button" class="ghe-btn-cancel" onclick="closeGajiHarianEditModal()">Batal</button>
+            <button type="submit" id="gheSaveBtn" class="ghe-btn-save">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+                <polyline points="17 21 17 13 7 13 7 21" />
+                <polyline points="7 3 7 8 15 8" />
+              </svg>
+              Simpan Perubahan Gaji
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Modal Form Koreksi Gaji Karyawan Harian (Hanya Hari Kerja & Jam Lembur) -->
   <div id="koreksiGajiHarianModal" class="modal-backdrop hidden"
     onclick="onKaryawanModalBackdrop(event, 'koreksiGajiHarianModal')">
@@ -6092,7 +6765,7 @@
 
   <script>
     // Web App URL Google Apps Script (API JSON)
-    const API_URL = 'https://script.google.com/macros/s/AKfycbzZiVDKbl25BqCAFpZJYIDJhPP5ofy0iLFmq9zvenOTqfc2yP2Fkz2oxy9KdXJpe-36/exec';
+    const API_URL = 'https://script.google.com/macros/s/AKfycbynyOFRo_yMzp3x6mf8-p_Q4tm3cEHHG6iLtEOgDa8Ix2SYf6yxsnjo27ysbAJ455g9/exec';
 
     let currentData = null;
     let bulananData = null;
@@ -6140,6 +6813,7 @@
       { id: 'data-karyawan', label: 'Data Karyawan' },
       { id: 'gaji-bulanan', label: 'Gaji Karyawan Bulanan' },
       { id: 'gaji-harian', label: 'Gaji Karyawan Harian' },
+      { id: 'gaji-harian-edit', label: 'Tombol Edit Gaji Harian' },
       { id: 'absen-bulanan', label: 'Absen Bulanan' },
       { id: 'absen-harian', label: 'Absen Harian' },
       { id: 'edit-absen', label: 'Edit Data Absen' },
@@ -6336,9 +7010,11 @@
       }
 
       renderDashboardModules();
+      renderGajiHarianGrid();
 
-      if (!hasMenuAccess(activePageId) && allowed.length > 0) {
-        navigateTo(allowed[0]);
+      const firstAllowedPage = allowed.find(id => PAGE_META[id]) || 'dashboard';
+      if (!hasMenuAccess(activePageId) && firstAllowedPage) {
+        navigateTo(firstAllowedPage);
       }
     }
 
@@ -6346,7 +7022,7 @@
       let targetPage = PAGE_META[pageId] ? pageId : 'dashboard';
       if (currentUser && !hasMenuAccess(targetPage)) {
         const allowed = currentUser.allowedMenus || [];
-        targetPage = allowed.length > 0 ? allowed[0] : 'dashboard';
+        targetPage = allowed.find(id => PAGE_META[id]) || 'dashboard';
       }
       activePageId = targetPage;
       const meta = PAGE_META[activePageId];
@@ -7782,6 +8458,8 @@
         }
         closeEmployeeModal();
         closeGajiHarianSlipModal();
+        closeGajiHarianEditModal();
+        closeGajiHarianViewModal();
         closeKoreksiGajiHarianModal();
         closeDriveFolderPickerModal();
         closeKaryawanViewModal();
@@ -7985,14 +8663,21 @@
         return;
       }
 
+      const canEditGajiHarian = hasMenuAccess('gaji-harian-edit');
       grid.innerHTML = filtered.map(item => {
         const r = item.row;
         const statusLabel = r.status || '-';
         const statusCls = getStatusPillClass(r.status);
         const subLine = 'NIK: ' + (r.nik || '-') + ' \u2022 ' + (r.bagian || '-');
 
+        const gajiBtnHtml = canEditGajiHarian
+          ? '<button class="emp-btn emp-btn-gaji" onclick="openGajiHarianEditModal(' + item.idx + ')">'
+          + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg>'
+          + 'Gaji</button>'
+          : '';
+
         return '<article class="emp-card">'
-          + '<div class="emp-card-head" style="cursor:pointer;" title="Klik untuk melihat rekap absen mingguan" onclick="openGajiHarianAbsenModal(' + item.idx + ')">'
+          + '<div class="emp-card-head" style="cursor:pointer;" title="Klik untuk melihat profil &amp; data gaji karyawan" onclick="openGajiHarianViewModal(' + item.idx + ')">'
           + buildAvatarHtml(r.foto, r.nama)
           + '<div class="emp-head-text">'
           + '<div class="emp-card-name" title="' + escapeHtml(r.nama) + '">' + escapeHtml(r.nama || '-') + '</div>'
@@ -8006,12 +8691,10 @@
           + '<div class="emp-info-row"><span class="emp-info-label">Email:</span><span class="emp-info-val" title="' + escapeHtml(r.email) + '">' + escapeHtml(r.email || '-') + '</span></div>'
           + '</div>'
           + '<div class="emp-card-actions">'
-          + '<button class="emp-btn emp-btn-view" onclick="openGajiHarianAbsenModal(' + item.idx + ')">'
+          + '<button class="emp-btn emp-btn-view" onclick="openGajiHarianViewModal(' + item.idx + ')">'
           + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>'
           + 'Lihat</button>'
-          + '<button class="emp-btn emp-btn-gaji" onclick="openGajiHarianSlipModal(' + item.idx + ')">'
-          + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg>'
-          + 'Gaji</button>'
+          + gajiBtnHtml
           + '</div>'
           + '</article>';
       }).join('');
@@ -8158,6 +8841,12 @@
         if (activeGajiSlipEmpIdx !== null) {
           renderGajiHarianSlipModal();
         }
+        if (activeGajiEditEmpIdx !== null) {
+          renderGajiHarianEditModal();
+        }
+        if (activeGajiViewEmpIdx !== null) {
+          renderGajiHarianViewModal();
+        }
         if (activeKoreksiEmpIdx !== null) {
           renderKoreksiGajiHarianModal();
         }
@@ -8170,6 +8859,12 @@
         gajiHarianMasterError = 'Gagal memuat sheet GJKaryHarian: ' + (err && err.message ? err.message : err);
         if (activeGajiSlipEmpIdx !== null) {
           renderGajiHarianSlipModal();
+        }
+        if (activeGajiEditEmpIdx !== null) {
+          renderGajiHarianEditModal();
+        }
+        if (activeGajiViewEmpIdx !== null) {
+          renderGajiHarianViewModal();
         }
         if (activeKoreksiEmpIdx !== null) {
           renderKoreksiGajiHarianModal();
@@ -8211,6 +8906,324 @@
         if (hit) return hit;
       }
       return null;
+    }
+
+    /* ==================== DETAIL PROFIL & GAJI KARYAWAN HARIAN (TOMBOL LIHAT) ==================== */
+    let activeGajiViewEmpIdx = null;
+
+    function openGajiHarianViewModal(karyawanIdx) {
+      if (!karyawanData || !karyawanData.rows[karyawanIdx]) return;
+      activeGajiViewEmpIdx = karyawanIdx;
+      const emp = karyawanData.rows[karyawanIdx];
+
+      document.getElementById('ghvModalTitle').textContent = 'PROFIL & DATA GAJI KARYAWAN HARIAN';
+      document.getElementById('ghvModalNik').textContent = 'NIK: ' + (emp.nik || '-');
+      document.getElementById('ghvModalBagian').textContent = emp.bagian || '-';
+      document.getElementById('gajiHarianViewModal').classList.remove('hidden');
+
+      if (!gajiHarianMasterData && !gajiHarianMasterLoading) {
+        document.getElementById('ghvModalBody').innerHTML =
+          '<div style="text-align:center; padding:36px 16px; color:#64748b;">'
+          + '<div class="spinner" style="margin:0 auto 12px;"></div>'
+          + '<div style="font-weight:600; color:#334155;">Memuat data profil &amp; tarif gaji (GJKaryHarian)...</div>'
+          + '</div>';
+        loadGajiHarianMaster(false, function () {
+          renderGajiHarianViewModal();
+        });
+      } else {
+        renderGajiHarianViewModal();
+      }
+    }
+
+    function renderGajiHarianViewModal() {
+      if (activeGajiViewEmpIdx === null || !karyawanData || !karyawanData.rows[activeGajiViewEmpIdx]) return;
+      const r = karyawanData.rows[activeGajiViewEmpIdx];
+      const salaryRow = findGajiMasterByNik(r);
+      const hasSalary = !!salaryRow;
+      const gajiPokok = hasSalary ? Math.round(Number(salaryRow.gajiPokok) || 0) : 0;
+      const lemburPerJam = hasSalary ? Math.round(Number(salaryRow.lemburPerJam) || Math.round(gajiPokok / 7)) : 0;
+      const ttl = [r.tempatLahir, r.tglLahir].filter(Boolean).join(', ') || '-';
+
+      const salarySectionHtml = hasSalary
+        ? '<div class="ghv-salary-cards">'
+        + '<div class="ghv-sal-card pokok">'
+        + '<div>'
+        + '<div class="lbl">Gaji Pokok Harian (Kolom C)</div>'
+        + '<div class="val">' + escapeHtml(formatRpDot(gajiPokok)) + '</div>'
+        + '<div class="sub">Tarif per hari kerja aktif</div>'
+        + '</div>'
+        + '</div>'
+        + '<div class="ghv-sal-card lembur">'
+        + '<div>'
+        + '<div class="lbl">Tarif Lembur / Jam (Kolom D)</div>'
+        + '<div class="val">' + escapeHtml(formatRpDot(lemburPerJam)) + '</div>'
+        + '<div class="sub">Otomatis: Gaji Pokok &divide; 7</div>'
+        + '</div>'
+        + '</div>'
+        + '</div>'
+        : '<div style="padding:12px 14px; border-radius:10px; background:#fffbeb; border:1px solid #fde68a; color:#92400e; font-size:12.5px; font-weight:500;">Data tarif gaji untuk NIK <strong>' + escapeHtml(r.nik || '-') + '</strong> belum terdaftar di sheet <strong>GJKaryHarian</strong>.</div>';
+
+      document.getElementById('ghvModalBody').innerHTML =
+        '<div class="ghv-hero">'
+        + '<div class="ghv-hero-left">'
+        + buildAvatarHtml(r.foto, r.nama)
+        + '<div>'
+        + '<div class="ghv-hero-name">' + escapeHtml(r.nama || '-') + '</div>'
+        + '<div class="ghv-hero-sub">NIK: ' + escapeHtml(r.nik || '-') + ' &bull; ' + escapeHtml(r.bagian || '-') + '</div>'
+        + '<div class="ghv-hero-badges">'
+        + '<span class="ghv-hero-pill">&#x2713; ' + escapeHtml(r.status || 'HARIAN') + '</span>'
+        + (r.tglMasuk ? '<span class="ghv-hero-pill">Masuk: ' + escapeHtml(r.tglMasuk) + '</span>' : '')
+        + '</div>'
+        + '</div>'
+        + '</div>'
+        + '<div class="ghv-hero-rate">'
+        + '<div class="lbl">Gaji Pokok / Hari</div>'
+        + '<div class="val">' + escapeHtml(hasSalary ? formatRpDot(gajiPokok) : 'Belum Ada') + '</div>'
+        + '</div>'
+        + '</div>'
+        + '<div>'
+        + '<div class="ghv-sec-label"><span>Data Gaji Karyawan Harian</span><span style="font-size:11px; font-weight:600; color:#64748b; text-transform:none;">Sheet: GJKaryHarian</span></div>'
+        + salarySectionHtml
+        + '</div>'
+        + '<div>'
+        + '<div class="ghv-sec-label"><span>Data Pribadi &amp; Kepegawaian</span><span style="font-size:11px; font-weight:600; color:#64748b; text-transform:none;">Sheet: DataKaryawan</span></div>'
+        + '<div class="emp-detail-grid">'
+        + '<div class="emp-detail-item"><div class="lbl">NIK</div><div class="val">' + escapeHtml(r.nik || '-') + '</div></div>'
+        + '<div class="emp-detail-item"><div class="lbl">Bagian</div><div class="val">' + escapeHtml(r.bagian || '-') + '</div></div>'
+        + '<div class="emp-detail-item"><div class="lbl">No KTP</div><div class="val">' + escapeHtml(r.noKtp || '-') + '</div></div>'
+        + '<div class="emp-detail-item"><div class="lbl">No Telepon</div><div class="val">' + escapeHtml(r.noTelp || '-') + '</div></div>'
+        + '<div class="emp-detail-item"><div class="lbl">Email</div><div class="val">' + escapeHtml(r.email || '-') + '</div></div>'
+        + '<div class="emp-detail-item"><div class="lbl">Tanggal Masuk</div><div class="val">' + escapeHtml(r.tglMasuk || '-') + '</div></div>'
+        + '<div class="emp-detail-item full-span"><div class="lbl">Tempat, Tanggal Lahir</div><div class="val">' + escapeHtml(ttl) + '</div></div>'
+        + '<div class="emp-detail-item full-span"><div class="lbl">Alamat</div><div class="val">' + escapeHtml(r.alamat || '-') + '</div></div>'
+        + '</div>'
+        + '</div>';
+    }
+
+    function closeGajiHarianViewModal() {
+      const el = document.getElementById('gajiHarianViewModal');
+      if (el) el.classList.add('hidden');
+      activeGajiViewEmpIdx = null;
+    }
+
+    /* ==================== EDIT & HAPUS MASTER GAJI HARIAN (GJKaryHarian) ==================== */
+    let activeGajiEditEmpIdx = null;
+
+    function formatRpDot(num) {
+      const n = Math.max(0, Math.round(Number(num) || 0));
+      return 'Rp. ' + n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    }
+
+    function parseRpInputDigits(val) {
+      const digits = String(val || '').replace(/[^\d]/g, '');
+      if (!digits) return 0;
+      const n = parseInt(digits, 10);
+      return isNaN(n) ? 0 : n;
+    }
+
+    function setGajiHarianEditMsg(type, text) {
+      const el = document.getElementById('gheStatusMsg');
+      if (!el) return;
+      if (!text) {
+        el.className = 'ghe-msg';
+        el.textContent = '';
+        return;
+      }
+      el.className = 'ghe-msg show ' + (type || 'warn');
+      el.textContent = text;
+    }
+
+    function updateGajiHarianEditSummary(gajiPokokNum) {
+      const pokok = Math.max(0, Math.round(Number(gajiPokokNum) || 0));
+      const lembur = Math.round(pokok / 7);
+      const lemburEl = document.getElementById('gheLemburPerJam');
+      const subEl = document.getElementById('gheSummarySub');
+      const valEl = document.getElementById('gheSummaryVal');
+      if (lemburEl) lemburEl.value = formatRpDot(lembur);
+      if (subEl) subEl.textContent = 'Gaji Pokok ' + formatRpDot(pokok) + ' / hari \u2022 Lembur (\u00f7 7) ' + formatRpDot(lembur) + ' / jam';
+      if (valEl) valEl.textContent = formatRpDot(pokok);
+    }
+
+    function onGajiHarianPokokInput() {
+      const inp = document.getElementById('gheGajiPokok');
+      if (!inp) return;
+      const num = parseRpInputDigits(inp.value);
+      inp.value = num > 0 ? formatRpDot(num) : '';
+      updateGajiHarianEditSummary(num);
+    }
+
+    function openGajiHarianEditModal(karyawanIdx) {
+      if (!hasMenuAccess('gaji-harian-edit')) return;
+      if (!karyawanData || !karyawanData.rows[karyawanIdx]) return;
+      activeGajiEditEmpIdx = karyawanIdx;
+      const emp = karyawanData.rows[karyawanIdx];
+
+      document.getElementById('gheModalTitle').textContent = 'Edit Gaji Harian \u2014 ' + (emp.nama || '-');
+      document.getElementById('ghePhotoSlot').innerHTML = buildAvatarHtml(emp.foto, emp.nama);
+      document.getElementById('gheNik').value = emp.nik || '-';
+      document.getElementById('gheNama').value = emp.nama || '-';
+      document.getElementById('gheBagian').value = emp.bagian || '-';
+      setGajiHarianEditMsg('', '');
+
+      document.getElementById('gajiHarianEditModal').classList.remove('hidden');
+
+      if (!gajiHarianMasterData && !gajiHarianMasterLoading) {
+        setGajiHarianEditMsg('warn', 'Memuat data tarif gaji dari sheet GJKaryHarian...');
+        document.getElementById('gheSaveBtn').disabled = true;
+        document.getElementById('gheDeleteBtn').disabled = true;
+        loadGajiHarianMaster(false, function () {
+          renderGajiHarianEditModal();
+        });
+      } else {
+        renderGajiHarianEditModal();
+      }
+    }
+
+    function renderGajiHarianEditModal() {
+      if (activeGajiEditEmpIdx === null || !karyawanData || !karyawanData.rows[activeGajiEditEmpIdx]) return;
+      const emp = karyawanData.rows[activeGajiEditEmpIdx];
+      const salaryRow = findGajiMasterByNik(emp);
+
+      const pokokInp = document.getElementById('gheGajiPokok');
+      const saveBtn = document.getElementById('gheSaveBtn');
+      const delBtn = document.getElementById('gheDeleteBtn');
+
+      if (!salaryRow) {
+        document.getElementById('gheRowNumber').value = '';
+        pokokInp.value = '';
+        pokokInp.disabled = true;
+        saveBtn.disabled = true;
+        delBtn.disabled = true;
+        updateGajiHarianEditSummary(0);
+        setGajiHarianEditMsg('warn', 'Data gaji untuk NIK "' + (emp.nik || '-') + '" belum ada di sheet GJKaryHarian. Form ini hanya dapat mengedit atau menghapus data yang sudah tersedia (tidak bisa tambah data baru).');
+        return;
+      }
+
+      document.getElementById('gheRowNumber').value = String(salaryRow.rowNumber || '');
+      const pokokVal = Math.round(Number(salaryRow.gajiPokok) || 0);
+      pokokInp.disabled = false;
+      pokokInp.value = formatRpDot(pokokVal);
+      saveBtn.disabled = false;
+      delBtn.disabled = false;
+      updateGajiHarianEditSummary(pokokVal);
+      setGajiHarianEditMsg('', '');
+
+      setTimeout(function () {
+        if (pokokInp && !pokokInp.disabled) {
+          pokokInp.focus();
+          pokokInp.select();
+        }
+      }, 60);
+    }
+
+    function closeGajiHarianEditModal() {
+      const el = document.getElementById('gajiHarianEditModal');
+      if (el) el.classList.add('hidden');
+      activeGajiEditEmpIdx = null;
+    }
+
+    function submitGajiHarianEditForm(event) {
+      event.preventDefault();
+      if (activeGajiEditEmpIdx === null || !karyawanData || !karyawanData.rows[activeGajiEditEmpIdx]) return;
+      const emp = karyawanData.rows[activeGajiEditEmpIdx];
+      const rowNum = document.getElementById('gheRowNumber').value;
+      if (!rowNum) {
+        setGajiHarianEditMsg('error', 'Data tidak ditemukan di sheet GJKaryHarian (tidak bisa tambah data baru).');
+        return;
+      }
+
+      const gajiPokok = parseRpInputDigits(document.getElementById('gheGajiPokok').value);
+      const payload = {
+        rowNumber: rowNum,
+        nik: emp.nik || '',
+        gajiPokok: gajiPokok
+      };
+
+      const saveBtn = document.getElementById('gheSaveBtn');
+      const delBtn = document.getElementById('gheDeleteBtn');
+      saveBtn.disabled = true;
+      delBtn.disabled = true;
+      setGajiHarianEditMsg('warn', 'Menyimpan perubahan gaji ke sheet GJKaryHarian...');
+
+      const onSuccess = function (res) {
+        saveBtn.disabled = false;
+        delBtn.disabled = false;
+        if (!res || res.error) {
+          setGajiHarianEditMsg('error', (res && res.error) || 'Gagal menyimpan perubahan gaji.');
+          return;
+        }
+        if (res.data) {
+          gajiHarianMasterData = res.data;
+        }
+        setGajiHarianEditMsg('success', res.message || 'Perubahan gaji berhasil disimpan ke GJKaryHarian.');
+        renderGajiHarianGrid();
+      };
+      const onFailure = function (err) {
+        saveBtn.disabled = false;
+        delBtn.disabled = false;
+        setGajiHarianEditMsg('error', 'Gagal menyimpan: ' + (err && err.message ? err.message : err));
+      };
+
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler(onSuccess)
+          .withFailureHandler(onFailure)
+          .updateGajiHarianMaster(payload);
+        return;
+      }
+
+      postKaryawanApi({ action: 'updateGajiHarianMaster', data: payload })
+        .then(onSuccess)
+        .catch(onFailure);
+    }
+
+    function confirmDeleteGajiHarianMaster() {
+      if (activeGajiEditEmpIdx === null || !karyawanData || !karyawanData.rows[activeGajiEditEmpIdx]) return;
+      const emp = karyawanData.rows[activeGajiEditEmpIdx];
+      const rowNum = document.getElementById('gheRowNumber').value;
+      if (!rowNum) return;
+
+      if (!confirm('Yakin ingin menghapus data gaji harian "' + (emp.nama || emp.nik) + '" (NIK: ' + (emp.nik || '-') + ') dari sheet GJKaryHarian?')) {
+        return;
+      }
+
+      const saveBtn = document.getElementById('gheSaveBtn');
+      const delBtn = document.getElementById('gheDeleteBtn');
+      saveBtn.disabled = true;
+      delBtn.disabled = true;
+      setGajiHarianEditMsg('warn', 'Menghapus data gaji dari sheet GJKaryHarian...');
+
+      const onSuccess = function (res) {
+        if (!res || res.error) {
+          saveBtn.disabled = false;
+          delBtn.disabled = false;
+          setGajiHarianEditMsg('error', (res && res.error) || 'Gagal menghapus data gaji.');
+          return;
+        }
+        if (res.data) {
+          gajiHarianMasterData = res.data;
+        }
+        renderGajiHarianEditModal();
+        setGajiHarianEditMsg('success', res.message || 'Data gaji berhasil dihapus dari GJKaryHarian.');
+        renderGajiHarianGrid();
+      };
+      const onFailure = function (err) {
+        saveBtn.disabled = false;
+        delBtn.disabled = false;
+        setGajiHarianEditMsg('error', 'Gagal menghapus: ' + (err && err.message ? err.message : err));
+      };
+
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler(onSuccess)
+          .withFailureHandler(onFailure)
+          .deleteGajiHarianMaster(rowNum, emp.nik || '');
+        return;
+      }
+
+      postKaryawanApi({ action: 'deleteGajiHarianMaster', rowNumber: rowNum, nik: emp.nik || '' })
+        .then(onSuccess)
+        .catch(onFailure);
     }
 
     function openGajiHarianSlipModal(karyawanIdx) {
@@ -11460,6 +12473,15 @@
         const statusLabel = r.status || '-';
         const statusCls = getStatusPillClass(r.status);
         const subLine = 'NIK: ' + (r.nik || '-') + ' \u2022 ' + (r.bagian || '-');
+        const nikRaw = String(r.nik || '').trim();
+        const qrPrimary = nikRaw ? ('https://api.qrserver.com/v1/create-qr-code/?size=120x120&margin=4&data=' + encodeURIComponent(nikRaw)) : '';
+        const qrFallback = nikRaw ? ('https://quickchart.io/qr?size=120&margin=2&text=' + encodeURIComponent(nikRaw)) : '';
+        const qrCardHtml = nikRaw
+          ? '<div style="flex-shrink:0; background:#ffffff; border:1px solid #e2e8f0; border-radius:9px; padding:4px; text-align:center; align-self:center;" title="QR NIK: ' + escapeHtml(nikRaw) + '">'
+          + '<img src="' + escapeHtml(qrPrimary) + '" alt="QR ' + escapeHtml(nikRaw) + '" width="58" height="58" loading="lazy" style="display:block; border-radius:4px;" '
+          + 'onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src=\'' + escapeHtml(qrFallback) + '\';}" />'
+          + '</div>'
+          : '';
 
         return '<article class="emp-card">'
           + '<div class="emp-card-head">'
@@ -11469,11 +12491,14 @@
           + '<div class="emp-card-sub" title="' + escapeHtml(subLine) + '">' + escapeHtml(subLine) + '</div>'
           + '</div>'
           + '</div>'
-          + '<div class="emp-card-info">'
+          + '<div style="display:flex; align-items:center; justify-content:space-between; gap:10px; min-width:0;">'
+          + '<div class="emp-card-info" style="flex:1; min-width:0;">'
           + '<div class="emp-info-row"><span class="emp-info-label">Status:</span><span class="emp-status-pill ' + statusCls + '">&#x2713; ' + escapeHtml(statusLabel) + '</span></div>'
           + '<div class="emp-info-row"><span class="emp-info-label">No KTP:</span><span class="emp-info-val" title="' + escapeHtml(r.noKtp) + '">' + escapeHtml(r.noKtp || '-') + '</span></div>'
           + '<div class="emp-info-row"><span class="emp-info-label">Telepon:</span><span class="emp-info-val">' + escapeHtml(r.noTelp || '-') + '</span></div>'
           + '<div class="emp-info-row"><span class="emp-info-label">Email:</span><span class="emp-info-val" title="' + escapeHtml(r.email) + '">' + escapeHtml(r.email || '-') + '</span></div>'
+          + '</div>'
+          + qrCardHtml
           + '</div>'
           + '<div class="emp-card-actions">'
           + '<button class="emp-btn emp-btn-view" onclick="openKaryawanViewModal(' + item.idx + ')">'
@@ -11494,14 +12519,26 @@
       document.getElementById('kvModalBagian').textContent = r.bagian || '-';
 
       const ttl = [r.tempatLahir, r.tglLahir].filter(Boolean).join(', ') || '-';
+      const nikRaw = String(r.nik || '').trim();
+      const qrPrimary = nikRaw ? ('https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=6&data=' + encodeURIComponent(nikRaw)) : '';
+      const qrFallback = nikRaw ? ('https://quickchart.io/qr?size=160&margin=2&text=' + encodeURIComponent(nikRaw)) : '';
+      const qrBoxHtml = nikRaw
+        ? '<div style="margin-left:auto; flex-shrink:0; background:#ffffff; border:1px solid #cbd5e1; border-radius:10px; padding:6px 8px; text-align:center; box-shadow:0 2px 6px rgba(15,23,42,0.06);">'
+        + '<img src="' + escapeHtml(qrPrimary) + '" alt="QR NIK ' + escapeHtml(nikRaw) + '" width="82" height="82" style="display:block; margin:0 auto; border-radius:4px;" '
+        + 'onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src=\'' + escapeHtml(qrFallback) + '\';}" />'
+        + '<div style="font-size:10px; font-weight:700; color:#334155; margin-top:3px; letter-spacing:0.3px;">' + escapeHtml(nikRaw) + '</div>'
+        + '</div>'
+        : '';
+
       document.getElementById('kvModalBody').innerHTML =
-        '<div class="emp-detail-hero">'
+        '<div class="emp-detail-hero" style="flex-wrap:wrap;">'
         + buildAvatarHtml(r.foto, r.nama)
-        + '<div>'
+        + '<div style="flex:1; min-width:160px;">'
         + '<div style="font-size:17px; font-weight:700; color:#0f172a;">' + escapeHtml(r.nama || '-') + '</div>'
         + '<div style="font-size:12.5px; color:#64748b; margin-top:2px;">NIK: ' + escapeHtml(r.nik || '-') + ' &bull; ' + escapeHtml(r.bagian || '-') + '</div>'
         + '<div style="margin-top:6px;"><span class="emp-status-pill ' + statusCls + '">&#x2713; ' + escapeHtml(r.status || '-') + '</span></div>'
         + '</div>'
+        + qrBoxHtml
         + '</div>'
         + '<div class="emp-detail-grid">'
         + '<div class="emp-detail-item"><div class="lbl">No KTP</div><div class="val">' + escapeHtml(r.noKtp || '-') + '</div></div>'
@@ -11563,6 +12600,8 @@
         if (modalId === 'editAbsenModal') closeEditAbsenModal();
         if (modalId === 'penggunaFormModal') closePenggunaFormModal();
         if (modalId === 'gajiHarianSlipModal') closeGajiHarianSlipModal();
+        if (modalId === 'gajiHarianEditModal') closeGajiHarianEditModal();
+        if (modalId === 'gajiHarianViewModal') closeGajiHarianViewModal();
         if (modalId === 'koreksiGajiHarianModal') closeKoreksiGajiHarianModal();
         if (modalId === 'driveFolderPickerModal') closeDriveFolderPickerModal();
       }
@@ -12006,7 +13045,7 @@
       if (preset === 'all') {
         list = ALL_MENU_ITEMS.map(m => m.id);
       } else if (preset === 'hrd') {
-        list = ['dashboard', 'data-karyawan', 'absen-bulanan', 'absen-harian', 'edit-absen', 'gaji-bulanan', 'gaji-harian', 'laporan-bulanan', 'laporan-harian'];
+        list = ['dashboard', 'data-karyawan', 'absen-bulanan', 'absen-harian', 'edit-absen', 'gaji-bulanan', 'gaji-harian', 'gaji-harian-edit', 'laporan-bulanan', 'laporan-harian'];
       } else if (preset === 'user') {
         list = ['dashboard', 'absen-harian', 'absen-bulanan'];
       }
