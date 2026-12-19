@@ -5304,6 +5304,14 @@
                 </select>
               </div>
               <div class="field">
+                <label for="filterBulananSort">Urut Nama</label>
+                <select id="filterBulananSort" onchange="renderBulananTableBody()">
+                  <option value="default">Asli (Default)</option>
+                  <option value="az">A - Z</option>
+                  <option value="za">Z - A</option>
+                </select>
+              </div>
+              <div class="field">
                 <label for="searchBulananNama">Cari Karyawan</label>
                 <input id="searchBulananNama" type="search" placeholder="Ketik nama / bagian..."
                   oninput="renderBulananTableBody()" />
@@ -5359,6 +5367,14 @@
                 <label for="filterBagian">Bagian</label>
                 <select id="filterBagian" onchange="renderTableBody()">
                   <option value="">Semua Bagian</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="filterHarianSort">Urut Nama</label>
+                <select id="filterHarianSort" onchange="renderTableBody()">
+                  <option value="default">Asli (Default)</option>
+                  <option value="az">A - Z</option>
+                  <option value="za">Z - A</option>
                 </select>
               </div>
               <div class="field">
@@ -6765,7 +6781,7 @@
 
   <script>
     // Web App URL Google Apps Script (API JSON)
-    const API_URL = 'https://script.google.com/macros/s/AKfycbynyOFRo_yMzp3x6mf8-p_Q4tm3cEHHG6iLtEOgDa8Ix2SYf6yxsnjo27ysbAJ455g9/exec';
+    const API_URL = 'https://script.google.com/macros/s/AKfycbzP9adKbYhfksESzw9bYEoQ5IgLl3YATLNTVbmEepestI6hb8Ow7w0H_AuKZmtKXnDU/exec';
 
     let currentData = null;
     let bulananData = null;
@@ -6848,12 +6864,12 @@
       },
       'absen-bulanan': {
         title: 'REKAPITULASI ABSENSI KARYAWAN BULANAN',
-        desc: 'Matriks absensi karyawan bulanan (sheet Rekap Karyawan Bulanan) lengkap dengan rincian lembur otomatis.',
+        desc: 'Matriks absensi karyawan bulanan (langsung dari sheet DtAbsen) lengkap dengan rincian lembur otomatis.',
         ready: true
       },
       'absen-harian': {
         title: 'REKAPITULASI ABSENSI KARYAWAN HARIAN',
-        desc: 'Matriks absensi harian, filter periode & bagian, serta rincian perhitungan lembur otomatis.',
+        desc: 'Matriks absensi harian (langsung dari sheet DtAbsen), filter periode & bagian, serta rincian perhitungan lembur otomatis.',
         ready: true
       },
       'edit-absen': {
@@ -6937,7 +6953,7 @@
       if (activeDataset && activeDataset.subtitle) {
         subtitleEl.textContent = activeDataset.subtitle;
       } else if (activePageId === 'absen-bulanan') {
-        subtitleEl.textContent = 'Memuat data Rekap Karyawan Bulanan...';
+        subtitleEl.textContent = 'Memuat data Absensi Bulanan dari DtAbsen...';
       } else if (currentData && currentData.subtitle) {
         subtitleEl.textContent = currentData.subtitle;
       }
@@ -7596,15 +7612,23 @@
           return true;
         });
 
+      const sortMode = (document.getElementById('filterBulananSort') && document.getElementById('filterBulananSort').value) || 'default';
+      if (sortMode === 'az' || sortMode === 'za') {
+        filteredRows.sort((a, b) => {
+          const cmp = String(a.row.nama || '').trim().localeCompare(String(b.row.nama || '').trim(), 'id', { sensitivity: 'base' });
+          return sortMode === 'za' ? -cmp : cmp;
+        });
+      }
+
       if (filteredRows.length === 0) {
         const totalCols = 3 + cursor;
         document.getElementById('tableBulananBody').innerHTML =
           '<tr><td colspan="' + totalCols + '" style="padding: 28px; color: #64748b; text-align: center;">Tidak ada data karyawan yang sesuai filter.</td></tr>';
       } else {
-        const htmlRows = filteredRows.map(item => {
+        const htmlRows = filteredRows.map((item, displayIdx) => {
           const row = item.row;
           let tr = '<tr>';
-          tr += '<td class="col-no">' + escapeHtml(row.no) + '</td>';
+          tr += '<td class="col-no">' + escapeHtml(sortMode === 'default' ? (row.no || String(displayIdx + 1)) : String(displayIdx + 1)) + '</td>';
           tr += '<td class="col-nama" title="Klik untuk lihat ringkasan: ' + escapeHtml(row.nama) + '">'
             + '<span class="emp-name-link" onclick="openEmployeeModal(' + item.origIdx + ', \'bulanan\')">' + escapeHtml(row.nama) + '</span>'
             + '</td>';
@@ -7689,15 +7713,23 @@
           return true;
         });
 
+      const sortMode = (document.getElementById('filterHarianSort') && document.getElementById('filterHarianSort').value) || 'default';
+      if (sortMode === 'az' || sortMode === 'za') {
+        filteredRows.sort((a, b) => {
+          const cmp = String(a.row.nama || '').trim().localeCompare(String(b.row.nama || '').trim(), 'id', { sensitivity: 'base' });
+          return sortMode === 'za' ? -cmp : cmp;
+        });
+      }
+
       if (filteredRows.length === 0) {
         const totalCols = 3 + cursor;
         document.getElementById('tableBody').innerHTML =
           '<tr><td colspan="' + totalCols + '" style="padding: 28px; color: #64748b; text-align: center;">Tidak ada data karyawan yang sesuai filter.</td></tr>';
       } else {
-        const htmlRows = filteredRows.map(item => {
+        const htmlRows = filteredRows.map((item, displayIdx) => {
           const row = item.row;
           let tr = '<tr>';
-          tr += '<td class="col-no">' + escapeHtml(row.no) + '</td>';
+          tr += '<td class="col-no">' + escapeHtml(sortMode === 'default' ? (row.no || String(displayIdx + 1)) : String(displayIdx + 1)) + '</td>';
           tr += '<td class="col-nama" title="Klik untuk lihat ringkasan: ' + escapeHtml(row.nama) + '">'
             + '<span class="emp-name-link" onclick="openEmployeeModal(' + item.origIdx + ')">' + escapeHtml(row.nama) + '</span>'
             + '</td>';
