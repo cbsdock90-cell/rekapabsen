@@ -879,6 +879,29 @@
       background: linear-gradient(135deg, #047857, #065f46);
     }
 
+    .emp-btn-input {
+      background: linear-gradient(135deg, #059669, #047857);
+      color: #ffffff;
+    }
+
+    .emp-btn-input:hover {
+      background: linear-gradient(135deg, #047857, #065f46);
+    }
+
+    .emp-card-actions.emp-card-actions-3 {
+      gap: 5px;
+    }
+
+    .emp-card-actions.emp-card-actions-3 .emp-btn {
+      padding: 0 6px;
+      font-size: 11px;
+      gap: 4px;
+    }
+
+    .emp-card-actions.emp-card-actions-3 .emp-btn-view {
+      flex: 0.72;
+    }
+
     /* Laporan & Slip Gaji Karyawan Harian Modal */
     .gaji-slip-hero {
       display: flex;
@@ -3080,6 +3103,59 @@
       background: #f0fdf4;
       border: 1px solid #bbf7d0;
       color: #166534;
+    }
+
+    .ea-msg.warn {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      color: #92400e;
+    }
+
+    .ia-day-badge {
+      display: inline-flex;
+      align-items: center;
+      height: 34px;
+      padding: 0 11px;
+      border-radius: 7px;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: #1e40af;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .ia-preset-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .ia-preset-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--slate-500);
+      margin-right: 2px;
+    }
+
+    .ia-preset-chip {
+      border: 1px solid var(--slate-300);
+      background: #ffffff;
+      color: var(--slate-700);
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .ia-preset-chip:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: #eff6ff;
     }
 
     /* Login Overlay */
@@ -6363,13 +6439,14 @@
               <input id="eaLps" type="time" step="1" />
             </div>
             <div class="emp-form-field">
-              <label for="eaStatusKehadiran">Status Kehadiran (Kolom L &bull; Text)</label>
+              <label for="eaStatusKehadiran">Status Kehadiran (Kolom L &bull; Angka / Teks)</label>
               <input id="eaStatusKehadiran" type="text" list="eaStatusHadirList"
-                placeholder="Contoh: 1, 1,5, Izin, Sakit, Alpha" />
+                placeholder="Contoh: 1, 1,5, Lembur Pagi, Izin, Sakit, Alpha" />
               <datalist id="eaStatusHadirList">
                 <option value="1"></option>
                 <option value="1,5"></option>
                 <option value="0,5"></option>
+                <option value="Lembur Pagi"></option>
                 <option value="Izin"></option>
                 <option value="Sakit"></option>
                 <option value="Alpha"></option>
@@ -6391,6 +6468,111 @@
       </div>
       <div id="eaDefaultFooter" class="modal-footer">
         <button class="btn" onclick="closeEditAbsenModal()">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Input Data Absen Baru (Sheet DtAbsen — Tambah Baris Baru, Cegah Duplikat) -->
+  <div id="inputAbsenModal" class="modal-backdrop hidden" onclick="onKaryawanModalBackdrop(event, 'inputAbsenModal')">
+    <div class="modal-card" style="max-width: 680px;" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <div>
+          <h2 id="iaModalTitle">Input Data Absen</h2>
+          <div class="modal-meta">
+            <span id="iaModalNik" class="modal-badge">NIK: -</span>
+            <span id="iaModalBagian" class="modal-badge">-</span>
+            <span id="iaModalStatus" class="modal-badge">-</span>
+          </div>
+        </div>
+        <button class="modal-close" onclick="closeInputAbsenModal()" title="Tutup">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="inputAbsenForm" onsubmit="submitInputAbsenForm(event)">
+          <div class="ea-ref-box" style="margin-bottom: 12px;">
+            <div>ID Baru (Kol A): <strong id="iaRefId">-</strong></div>
+            <div>Pengabsen (Kol B): <strong id="iaRefPengguna">-</strong></div>
+            <div>NIK (Kol C): <strong id="iaRefNik">-</strong></div>
+            <div>Karyawan (Kol D): <strong id="iaRefNama">-</strong></div>
+          </div>
+
+          <!-- Pilih Tanggal Absen yang Akan Diinput -->
+          <div class="ea-date-picker-bar" style="margin-bottom: 12px;">
+            <div class="field">
+              <label for="iaPickDay">Tanggal</label>
+              <select id="iaPickDay" onchange="onInputAbsenDateChange()"></select>
+            </div>
+            <div class="field">
+              <label for="iaPickMonth">Bulan</label>
+              <select id="iaPickMonth" onchange="onInputAbsenMonthYearChange()"></select>
+            </div>
+            <div class="field">
+              <label for="iaPickYear">Tahun</label>
+              <select id="iaPickYear" onchange="onInputAbsenMonthYearChange()"></select>
+            </div>
+            <div id="iaDayNameBadge" class="ia-day-badge">-</div>
+          </div>
+
+          <div id="iaStatusMsg" class="ea-msg" style="margin-bottom: 10px;"></div>
+          <div id="iaDuplicateWrap" style="display:none; margin-bottom: 12px;">
+            <button type="button" class="btn btn-primary" onclick="switchInputToEditAbsen()">
+              &#x270E; Buka &amp; Edit Data Tanggal Ini
+            </button>
+          </div>
+
+          <!-- Pilihan Cepat Status Kehadiran -->
+          <div class="ia-preset-bar">
+            <span class="ia-preset-label">Isi Cepat:</span>
+            <button type="button" class="ia-preset-chip" onclick="applyInputAbsenPreset('hadir_normal')">Hadir Normal
+              (08:00 - 16:00)</button>
+            <button type="button" class="ia-preset-chip" onclick="applyInputAbsenPreset('1')">Hadir (1)</button>
+            <button type="button" class="ia-preset-chip" onclick="applyInputAbsenPreset('1,5')">Hari Libur
+              (1,5)</button>
+            <button type="button" class="ia-preset-chip" onclick="applyInputAbsenPreset('0,5')">Setengah Hari
+              (0,5)</button>
+            <button type="button" class="ia-preset-chip" onclick="applyInputAbsenPreset('Lembur Pagi')">Lembur
+              Pagi</button>
+            <button type="button" class="ia-preset-chip" onclick="applyInputAbsenPreset('Izin')">Izin</button>
+            <button type="button" class="ia-preset-chip" onclick="applyInputAbsenPreset('Sakit')">Sakit</button>
+            <button type="button" class="ia-preset-chip" onclick="applyInputAbsenPreset('Alpha')">Alpha</button>
+            <button type="button" class="ia-preset-chip" onclick="applyInputAbsenPreset('Cuti')">Cuti</button>
+          </div>
+
+          <div class="emp-form-grid">
+            <div class="emp-form-field">
+              <label for="iaLpp">Lembur Pagi / LPP (Kolom H &bull; Format Jam)</label>
+              <input id="iaLpp" type="time" step="1" />
+            </div>
+            <div class="emp-form-field">
+              <label for="iaCheckIn">Check In (Kolom I &bull; Format Jam)</label>
+              <input id="iaCheckIn" type="time" step="1" oninput="onInputAbsenCheckInChange()" />
+            </div>
+            <div class="emp-form-field">
+              <label for="iaCheckOut">Check Out (Kolom J &bull; Format Jam)</label>
+              <input id="iaCheckOut" type="time" step="1" />
+            </div>
+            <div class="emp-form-field">
+              <label for="iaLps">Lembur Sore / LPS (Kolom K &bull; Format Jam)</label>
+              <input id="iaLps" type="time" step="1" />
+            </div>
+            <div class="emp-form-field">
+              <label for="iaStatusKehadiran">Status Kehadiran (Kolom L &bull; Angka / Teks) *</label>
+              <input id="iaStatusKehadiran" type="text" list="eaStatusHadirList"
+                placeholder="Contoh: 1, 1,5, Lembur Pagi, Izin, Sakit" required />
+            </div>
+            <div class="emp-form-field">
+              <label for="iaStatusTerlambat">Status Terlambat (Kolom M &bull; Menit)</label>
+              <input id="iaStatusTerlambat" type="number" step="1" min="0" placeholder="0" value="0" />
+            </div>
+          </div>
+
+          <div style="margin-top: 16px; display:flex; justify-content:flex-end; gap:8px;">
+            <button type="button" class="btn" onclick="closeInputAbsenModal()">Tutup</button>
+            <button type="submit" id="iaSaveBtn" class="btn btn-primary"
+              style="background:#059669; border-color:#059669;">
+              + Simpan Absen
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   </div>
@@ -6781,7 +6963,7 @@
 
   <script>
     // Web App URL Google Apps Script (API JSON)
-    const API_URL = 'https://script.google.com/macros/s/AKfycbzP9adKbYhfksESzw9bYEoQ5IgLl3YATLNTVbmEepestI6hb8Ow7w0H_AuKZmtKXnDU/exec';
+    const API_URL = 'https://script.google.com/macros/s/AKfycbxVimJQyS9NynjxCpSsIaEtt2YiBSybRLfF5Ei1AVnRqaEYjxYqE1H1R8-oV9DKtruI/exec';
 
     let currentData = null;
     let bulananData = null;
@@ -6864,12 +7046,12 @@
       },
       'absen-bulanan': {
         title: 'REKAPITULASI ABSENSI KARYAWAN BULANAN',
-        desc: 'Matriks absensi karyawan bulanan (langsung dari sheet DtAbsen) lengkap dengan rincian lembur otomatis.',
+        desc: 'Matriks absensi karyawan bulanan (sheet Rekap Karyawan Bulanan) lengkap dengan rincian lembur otomatis.',
         ready: true
       },
       'absen-harian': {
         title: 'REKAPITULASI ABSENSI KARYAWAN HARIAN',
-        desc: 'Matriks absensi harian (langsung dari sheet DtAbsen), filter periode & bagian, serta rincian perhitungan lembur otomatis.',
+        desc: 'Matriks absensi harian, filter periode & bagian, serta rincian perhitungan lembur otomatis.',
         ready: true
       },
       'edit-absen': {
@@ -6953,7 +7135,7 @@
       if (activeDataset && activeDataset.subtitle) {
         subtitleEl.textContent = activeDataset.subtitle;
       } else if (activePageId === 'absen-bulanan') {
-        subtitleEl.textContent = 'Memuat data Absensi Bulanan dari DtAbsen...';
+        subtitleEl.textContent = 'Memuat data Rekap Karyawan Bulanan...';
       } else if (currentData && currentData.subtitle) {
         subtitleEl.textContent = currentData.subtitle;
       }
@@ -7614,8 +7796,10 @@
 
       const sortMode = (document.getElementById('filterBulananSort') && document.getElementById('filterBulananSort').value) || 'default';
       if (sortMode === 'az' || sortMode === 'za') {
-        filteredRows.sort((a, b) => {
-          const cmp = String(a.row.nama || '').trim().localeCompare(String(b.row.nama || '').trim(), 'id', { sensitivity: 'base' });
+        filteredRows.sort(function (a, b) {
+          const na = String((a.row && a.row.nama) || '').trim();
+          const nb = String((b.row && b.row.nama) || '').trim();
+          const cmp = na.localeCompare(nb, 'id', { sensitivity: 'base' });
           return sortMode === 'za' ? -cmp : cmp;
         });
       }
@@ -7627,8 +7811,9 @@
       } else {
         const htmlRows = filteredRows.map((item, displayIdx) => {
           const row = item.row;
+          const displayNo = (sortMode === 'az' || sortMode === 'za') ? String(displayIdx + 1) : row.no;
           let tr = '<tr>';
-          tr += '<td class="col-no">' + escapeHtml(sortMode === 'default' ? (row.no || String(displayIdx + 1)) : String(displayIdx + 1)) + '</td>';
+          tr += '<td class="col-no">' + escapeHtml(displayNo) + '</td>';
           tr += '<td class="col-nama" title="Klik untuk lihat ringkasan: ' + escapeHtml(row.nama) + '">'
             + '<span class="emp-name-link" onclick="openEmployeeModal(' + item.origIdx + ', \'bulanan\')">' + escapeHtml(row.nama) + '</span>'
             + '</td>';
@@ -7715,8 +7900,10 @@
 
       const sortMode = (document.getElementById('filterHarianSort') && document.getElementById('filterHarianSort').value) || 'default';
       if (sortMode === 'az' || sortMode === 'za') {
-        filteredRows.sort((a, b) => {
-          const cmp = String(a.row.nama || '').trim().localeCompare(String(b.row.nama || '').trim(), 'id', { sensitivity: 'base' });
+        filteredRows.sort(function (a, b) {
+          const na = String((a.row && a.row.nama) || '').trim();
+          const nb = String((b.row && b.row.nama) || '').trim();
+          const cmp = na.localeCompare(nb, 'id', { sensitivity: 'base' });
           return sortMode === 'za' ? -cmp : cmp;
         });
       }
@@ -7728,8 +7915,9 @@
       } else {
         const htmlRows = filteredRows.map((item, displayIdx) => {
           const row = item.row;
+          const displayNo = (sortMode === 'az' || sortMode === 'za') ? String(displayIdx + 1) : row.no;
           let tr = '<tr>';
-          tr += '<td class="col-no">' + escapeHtml(sortMode === 'default' ? (row.no || String(displayIdx + 1)) : String(displayIdx + 1)) + '</td>';
+          tr += '<td class="col-no">' + escapeHtml(displayNo) + '</td>';
           tr += '<td class="col-nama" title="Klik untuk lihat ringkasan: ' + escapeHtml(row.nama) + '">'
             + '<span class="emp-name-link" onclick="openEmployeeModal(' + item.origIdx + ')">' + escapeHtml(row.nama) + '</span>'
             + '</td>';
@@ -8497,6 +8685,7 @@
         closeKaryawanViewModal();
         closeKaryawanFormModal();
         closeEditAbsenModal();
+        closeInputAbsenModal();
         closePenggunaFormModal();
       }
     });
@@ -12197,11 +12386,14 @@
           + '<div class="emp-info-row"><span class="emp-info-label">Telepon:</span><span class="emp-info-val">' + escapeHtml(r.noTelp || '-') + '</span></div>'
           + '<div class="emp-info-row"><span class="emp-info-label">Email:</span><span class="emp-info-val" title="' + escapeHtml(r.email) + '">' + escapeHtml(r.email || '-') + '</span></div>'
           + '</div>'
-          + '<div class="emp-card-actions">'
-          + '<button class="emp-btn emp-btn-edit" onclick="openEditAbsenForEmployee(' + item.idx + ')">'
+          + '<div class="emp-card-actions emp-card-actions-3">'
+          + '<button class="emp-btn emp-btn-input" onclick="openInputAbsenForEmployee(' + item.idx + ')" title="Input data absen baru ke sheet DtAbsen">'
+          + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>'
+          + 'Input Absen</button>'
+          + '<button class="emp-btn emp-btn-edit" onclick="openEditAbsenForEmployee(' + item.idx + ')" title="Edit data absen yang sudah ada">'
           + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>'
           + 'Edit Absen</button>'
-          + '<button class="emp-btn emp-btn-view" onclick="openKaryawanViewModal(' + item.idx + ')">'
+          + '<button class="emp-btn emp-btn-view" onclick="openKaryawanViewModal(' + item.idx + ')" title="Lihat detail karyawan">'
           + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>'
           + 'Lihat</button>'
           + '</div>'
@@ -12456,6 +12648,356 @@
         .catch(onFailure);
     }
 
+    /* ==================== INPUT DATA ABSEN BARU (DtAbsen) ==================== */
+    let activeInputAbsenEmployee = null;
+    let activeInputAbsenEmpIdx = null;
+    let pendingDuplicateAbsenRes = null;
+    let iaNextIdReqSeq = 0;
+
+    const HARI_INDO_LIST = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+
+    function buildAbsenIdPrefixPreview(d, m, y) {
+      const dd = String(d || '01').padStart(2, '0');
+      const mm = String(m || '01').padStart(2, '0');
+      const yy = String(y || '').slice(-2);
+      return 'AB-' + dd + mm + yy + '-......';
+    }
+
+    function refreshPreviewAbsenId() {
+      const idEl = document.getElementById('iaRefId');
+      const dayEl = document.getElementById('iaPickDay');
+      const monthEl = document.getElementById('iaPickMonth');
+      const yearEl = document.getElementById('iaPickYear');
+      if (!idEl || !dayEl || !monthEl || !yearEl) return;
+
+      const d = dayEl.value;
+      const m = monthEl.value;
+      const y = yearEl.value;
+      const tanggalYmd = y + '-' + m + '-' + d;
+      idEl.textContent = buildAbsenIdPrefixPreview(d, m, y);
+
+      const reqToken = ++iaNextIdReqSeq;
+      const applyId = function (res) {
+        if (reqToken !== iaNextIdReqSeq) return;
+        if (res && res.id) idEl.textContent = res.id;
+      };
+
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler(applyId)
+          .getNextAbsenId(tanggalYmd);
+        return;
+      }
+
+      const paramsObj = { api: 'nextAbsenId', tanggal: tanggalYmd, _t: String(Date.now()) };
+      const params = new URLSearchParams(paramsObj);
+      const separator = API_URL.indexOf('?') === -1 ? '?' : '&';
+      fetch(API_URL + separator + params.toString(), { method: 'GET', redirect: 'follow' })
+        .then(function (res) {
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return res.json();
+        })
+        .catch(function () {
+          return fetchJsonp(API_URL, paramsObj);
+        })
+        .then(applyId)
+        .catch(function () { /* biarkan pratinjau prefix */ });
+    }
+
+    function syncInputAbsenDayOptions() {
+      const daySel = document.getElementById('iaPickDay');
+      const monthSel = document.getElementById('iaPickMonth');
+      const yearSel = document.getElementById('iaPickYear');
+      if (!daySel || !monthSel || !yearSel) return;
+
+      const mo = parseInt(monthSel.value, 10) || 1;
+      const yr = parseInt(yearSel.value, 10) || new Date().getFullYear();
+      const maxDays = new Date(yr, mo, 0).getDate();
+      const prevDay = parseInt(daySel.value, 10) || new Date().getDate();
+
+      let dHtml = '';
+      for (let d = 1; d <= maxDays; d++) {
+        const val = String(d).padStart(2, '0');
+        dHtml += '<option value="' + val + '">' + d + '</option>';
+      }
+      daySel.innerHTML = dHtml;
+      daySel.value = String(Math.min(prevDay, maxDays)).padStart(2, '0');
+    }
+
+    function initInputAbsenDateDropdowns() {
+      const daySel = document.getElementById('iaPickDay');
+      const monthSel = document.getElementById('iaPickMonth');
+      const yearSel = document.getElementById('iaPickYear');
+      if (!daySel || !monthSel || !yearSel) return;
+
+      const now = new Date();
+      if (monthSel.options.length === 0) {
+        monthSel.innerHTML = BULAN_INDO.map((name, idx) =>
+          '<option value="' + String(idx + 1).padStart(2, '0') + '">' + name + '</option>'
+        ).join('');
+      }
+      if (yearSel.options.length === 0) {
+        const curY = now.getFullYear();
+        let yHtml = '';
+        for (let y = curY - 2; y <= curY + 1; y++) {
+          yHtml += '<option value="' + y + '">' + y + '</option>';
+        }
+        yearSel.innerHTML = yHtml;
+      }
+
+      monthSel.value = String(now.getMonth() + 1).padStart(2, '0');
+      yearSel.value = String(now.getFullYear());
+      syncInputAbsenDayOptions();
+      daySel.value = String(now.getDate()).padStart(2, '0');
+      updateInputAbsenDayBadge();
+    }
+
+    function getSelectedInputAbsenDateObj() {
+      const d = parseInt(document.getElementById('iaPickDay').value, 10);
+      const m = parseInt(document.getElementById('iaPickMonth').value, 10);
+      const y = parseInt(document.getElementById('iaPickYear').value, 10);
+      if (!d || !m || !y) return null;
+      return new Date(y, m - 1, d);
+    }
+
+    function updateInputAbsenDayBadge() {
+      const badge = document.getElementById('iaDayNameBadge');
+      if (!badge) return;
+      const dt = getSelectedInputAbsenDateObj();
+      if (!dt) {
+        badge.textContent = '-';
+        return;
+      }
+      const hari = HARI_INDO_LIST[dt.getDay()];
+      const blnShort = BULAN_INDO[dt.getMonth()].slice(0, 3);
+      badge.textContent = hari + ', ' + String(dt.getDate()).padStart(2, '0') + ' ' + blnShort + ' ' + dt.getFullYear();
+    }
+
+    function onInputAbsenMonthYearChange() {
+      syncInputAbsenDayOptions();
+      onInputAbsenDateChange();
+    }
+
+    function onInputAbsenDateChange() {
+      updateInputAbsenDayBadge();
+      refreshPreviewAbsenId();
+      pendingDuplicateAbsenRes = null;
+      const dupWrap = document.getElementById('iaDuplicateWrap');
+      if (dupWrap) dupWrap.style.display = 'none';
+      setInputAbsenMsg('', '');
+
+      const stInput = document.getElementById('iaStatusKehadiran');
+      const dt = getSelectedInputAbsenDateObj();
+      if (stInput && dt && (stInput.value === '1' || stInput.value === '1,5')) {
+        stInput.value = dt.getDay() === 0 ? '1,5' : '1';
+      }
+    }
+
+    function setInputAbsenMsg(type, text) {
+      const el = document.getElementById('iaStatusMsg');
+      if (!el) return;
+      if (!text) {
+        el.className = 'ea-msg';
+        el.textContent = '';
+        return;
+      }
+      el.className = 'ea-msg show ' + (type || 'info');
+      el.textContent = text;
+    }
+
+    function onInputAbsenCheckInChange() {
+      const cinVal = document.getElementById('iaCheckIn').value.trim();
+      const telatInput = document.getElementById('iaStatusTerlambat');
+      const stInput = document.getElementById('iaStatusKehadiran');
+      if (!cinVal) {
+        if (telatInput) telatInput.value = '0';
+        return;
+      }
+      const parts = cinVal.split(':');
+      if (parts.length >= 2) {
+        const hh = parseInt(parts[0], 10);
+        const mm = parseInt(parts[1], 10);
+        if (!isNaN(hh) && !isNaN(mm)) {
+          const lateMinutes = Math.max(0, (hh * 60 + mm) - (8 * 60));
+          if (telatInput) telatInput.value = String(lateMinutes);
+        }
+      }
+      if (stInput && !stInput.value.trim()) {
+        const dt = getSelectedInputAbsenDateObj();
+        stInput.value = (dt && dt.getDay() === 0) ? '1,5' : '1';
+      }
+    }
+
+    function applyInputAbsenPreset(preset) {
+      const lppEl = document.getElementById('iaLpp');
+      const cinEl = document.getElementById('iaCheckIn');
+      const cotEl = document.getElementById('iaCheckOut');
+      const lpsEl = document.getElementById('iaLps');
+      const stEl = document.getElementById('iaStatusKehadiran');
+      const tlEl = document.getElementById('iaStatusTerlambat');
+      const dt = getSelectedInputAbsenDateObj();
+      const defaultSh = (dt && dt.getDay() === 0) ? '1,5' : '1';
+
+      if (preset === 'hadir_normal') {
+        cinEl.value = '08:00:00';
+        cotEl.value = '16:00:00';
+        stEl.value = defaultSh;
+        tlEl.value = '0';
+      } else if (preset === '1' || preset === '1,5' || preset === '0,5' || preset === 'Lembur Pagi') {
+        stEl.value = preset;
+      } else {
+        // Tidak hadir (Izin / Sakit / Alpha / Cuti): kosongkan jam & terlambat 0
+        lppEl.value = '';
+        cinEl.value = '';
+        cotEl.value = '';
+        lpsEl.value = '';
+        stEl.value = preset;
+        tlEl.value = '0';
+      }
+    }
+
+    function openInputAbsenForEmployee(idx) {
+      if (!karyawanData || !karyawanData.rows[idx]) return;
+      const r = karyawanData.rows[idx];
+      activeInputAbsenEmployee = r;
+      activeInputAbsenEmpIdx = idx;
+      pendingDuplicateAbsenRes = null;
+
+      initInputAbsenDateDropdowns();
+
+      const pengabsen = (currentUser && (currentUser.nama || currentUser.username)) ? (currentUser.nama || currentUser.username) : 'Admin';
+      const dt = getSelectedInputAbsenDateObj();
+
+      document.getElementById('iaModalTitle').textContent = 'Input Data Absen — ' + (r.nama || '-');
+      document.getElementById('iaModalNik').textContent = 'NIK: ' + (r.nik || '-');
+      document.getElementById('iaModalBagian').textContent = r.bagian || '-';
+      document.getElementById('iaModalStatus').textContent = r.status || '-';
+
+      refreshPreviewAbsenId();
+      document.getElementById('iaRefPengguna').textContent = pengabsen;
+      document.getElementById('iaRefNik').textContent = r.nik || '-';
+      document.getElementById('iaRefNama').textContent = r.nama || '-';
+
+      document.getElementById('iaLpp').value = '';
+      document.getElementById('iaCheckIn').value = '';
+      document.getElementById('iaCheckOut').value = '';
+      document.getElementById('iaLps').value = '';
+      document.getElementById('iaStatusKehadiran').value = (dt && dt.getDay() === 0) ? '1,5' : '1';
+      document.getElementById('iaStatusTerlambat').value = '0';
+
+      document.getElementById('iaDuplicateWrap').style.display = 'none';
+      document.getElementById('iaSaveBtn').disabled = false;
+      setInputAbsenMsg('info', 'Pilih tanggal dan isi jam absen / status kehadiran untuk disimpan ke sheet DtAbsen.');
+
+      document.getElementById('inputAbsenModal').classList.remove('hidden');
+    }
+
+    function closeInputAbsenModal() {
+      const el = document.getElementById('inputAbsenModal');
+      if (el) el.classList.add('hidden');
+      activeInputAbsenEmployee = null;
+      activeInputAbsenEmpIdx = null;
+      pendingDuplicateAbsenRes = null;
+    }
+
+    function switchInputToEditAbsen() {
+      if (activeInputAbsenEmpIdx === null || !karyawanData || !karyawanData.rows[activeInputAbsenEmpIdx]) return;
+      const empIdx = activeInputAbsenEmpIdx;
+      const dupRes = pendingDuplicateAbsenRes;
+      const d = document.getElementById('iaPickDay').value;
+      const m = document.getElementById('iaPickMonth').value;
+      const y = document.getElementById('iaPickYear').value;
+
+      closeInputAbsenModal();
+      openEditAbsenForEmployee(empIdx);
+
+      const eaDay = document.getElementById('eaPickDay');
+      const eaMonth = document.getElementById('eaPickMonth');
+      const eaYear = document.getElementById('eaPickYear');
+      if (eaDay) eaDay.value = d;
+      if (eaMonth) eaMonth.value = m;
+      if (eaYear) eaYear.value = y;
+
+      if (dupRes && Array.isArray(dupRes.records) && dupRes.records.length > 0) {
+        handleAbsenSearchResult(dupRes);
+      } else {
+        searchAbsenForEdit();
+      }
+    }
+
+    function submitInputAbsenForm(event) {
+      event.preventDefault();
+      if (!activeInputAbsenEmployee || !activeInputAbsenEmployee.nik) {
+        setInputAbsenMsg('error', 'NIK karyawan kosong, tidak dapat menginput absen ke DtAbsen.');
+        return;
+      }
+
+      const d = document.getElementById('iaPickDay').value;
+      const m = document.getElementById('iaPickMonth').value;
+      const y = document.getElementById('iaPickYear').value;
+      const tanggalYmd = y + '-' + m + '-' + d;
+      const pengabsen = (currentUser && (currentUser.nama || currentUser.username)) ? (currentUser.nama || currentUser.username) : 'Admin';
+
+      const payload = {
+        id: document.getElementById('iaRefId').textContent.trim(),
+        namaPengguna: pengabsen,
+        nik: activeInputAbsenEmployee.nik,
+        nama: activeInputAbsenEmployee.nama || '',
+        status: activeInputAbsenEmployee.status || '',
+        bagian: activeInputAbsenEmployee.bagian || '',
+        tanggal: tanggalYmd,
+        lemburPagi: document.getElementById('iaLpp').value.trim(),
+        checkIn: document.getElementById('iaCheckIn').value.trim(),
+        checkOut: document.getElementById('iaCheckOut').value.trim(),
+        lemburSore: document.getElementById('iaLps').value.trim(),
+        statusKehadiran: document.getElementById('iaStatusKehadiran').value.trim(),
+        statusTerlambat: document.getElementById('iaStatusTerlambat').value.trim()
+      };
+
+      const saveBtn = document.getElementById('iaSaveBtn');
+      saveBtn.disabled = true;
+      pendingDuplicateAbsenRes = null;
+      document.getElementById('iaDuplicateWrap').style.display = 'none';
+      setInputAbsenMsg('info', 'Memeriksa duplikat & menyimpan data absen baru ke sheet DtAbsen...');
+
+      const onSuccess = function (res) {
+        saveBtn.disabled = false;
+        if (res && res.duplicate) {
+          pendingDuplicateAbsenRes = res;
+          setInputAbsenMsg('warn', res.error || 'Data absen pada tanggal tersebut sudah ada di DtAbsen.');
+          document.getElementById('iaDuplicateWrap').style.display = 'block';
+          return;
+        }
+        if (!res || res.error) {
+          setInputAbsenMsg('error', (res && res.error) || 'Gagal menyimpan data absen baru.');
+          return;
+        }
+        setInputAbsenMsg('success', res.message || 'Data absen baru berhasil disimpan ke sheet DtAbsen.');
+        if (res.nextId) {
+          document.getElementById('iaRefId').textContent = res.nextId;
+        } else {
+          refreshPreviewAbsenId();
+        }
+      };
+
+      const onFailure = function (err) {
+        saveBtn.disabled = false;
+        setInputAbsenMsg('error', 'Gagal menyimpan: ' + (err && err.message ? err.message : err));
+      };
+
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler(onSuccess)
+          .withFailureHandler(onFailure)
+          .createAbsenRecord(payload);
+        return;
+      }
+
+      postKaryawanApi({ action: 'createAbsen', data: payload })
+        .then(onSuccess)
+        .catch(onFailure);
+    }
+
     function renderKaryawanGrid() {
       const grid = document.getElementById('karyawanGrid');
       if (!grid) return;
@@ -12630,6 +13172,7 @@
         if (modalId === 'karyawanViewModal') closeKaryawanViewModal();
         if (modalId === 'karyawanFormModal') closeKaryawanFormModal();
         if (modalId === 'editAbsenModal') closeEditAbsenModal();
+        if (modalId === 'inputAbsenModal') closeInputAbsenModal();
         if (modalId === 'penggunaFormModal') closePenggunaFormModal();
         if (modalId === 'gajiHarianSlipModal') closeGajiHarianSlipModal();
         if (modalId === 'gajiHarianEditModal') closeGajiHarianEditModal();
