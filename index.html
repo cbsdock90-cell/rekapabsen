@@ -1006,6 +1006,7 @@
       border-radius: 10px;
       overflow: hidden;
       background: #ffffff;
+      flex-shrink: 0;
     }
 
     .gaji-slip-table {
@@ -4145,6 +4146,10 @@
       gap: 16px;
     }
 
+    .modal-body>* {
+      flex-shrink: 0;
+    }
+
     .summary-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
@@ -5407,7 +5412,6 @@
             <path d="M16 3.13a4 4 0 0 1 0 7.75" />
           </svg>
           <span>Data Karyawan</span>
-          <span class="nav-badge">Aktif</span>
         </button>
 
         <button class="nav-item" data-page="gaji-bulanan" onclick="navigateTo('gaji-bulanan')">
@@ -5427,7 +5431,6 @@
             <path d="M12 18V6" />
           </svg>
           <span>Gaji Karyawan Harian</span>
-          <span class="nav-badge">Aktif</span>
         </button>
 
         <div class="nav-divider"></div>
@@ -5442,7 +5445,6 @@
             <line x1="3" y1="10" x2="21" y2="10" />
           </svg>
           <span>Absen Bulanan</span>
-          <span class="nav-badge">Aktif</span>
         </button>
 
         <button class="nav-item" data-page="absen-harian" onclick="navigateTo('absen-harian')">
@@ -5452,7 +5454,6 @@
             <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
           </svg>
           <span>Absen Harian</span>
-          <span class="nav-badge">Aktif</span>
         </button>
 
         <button class="nav-item" data-page="edit-absen" onclick="navigateTo('edit-absen')">
@@ -5462,7 +5463,6 @@
             <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
           </svg>
           <span>Edit Data Absen</span>
-          <span class="nav-badge">Aktif</span>
         </button>
 
         <div class="nav-divider"></div>
@@ -5484,7 +5484,6 @@
             <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
           </svg>
           <span>Koreksi Gaji Harian</span>
-          <span class="nav-badge">Aktif</span>
         </button>
 
         <div class="nav-divider"></div>
@@ -5509,7 +5508,6 @@
             <line x1="12" y1="15" x2="12" y2="3" />
           </svg>
           <span>Laporan Gaji Harian</span>
-          <span class="nav-badge">Aktif</span>
         </button>
 
         <div class="nav-divider"></div>
@@ -5522,7 +5520,6 @@
             <circle cx="12" cy="7" r="4" />
           </svg>
           <span>Pengguna</span>
-          <span class="nav-badge">Aktif</span>
         </button>
 
         <button class="nav-item" data-page="setting" onclick="navigateTo('setting')">
@@ -5533,7 +5530,6 @@
               d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
           </svg>
           <span>Setting</span>
-          <span class="nav-badge">Aktif</span>
         </button>
       </nav>
 
@@ -7539,7 +7535,7 @@
 
   <script>
     // Web App URL Google Apps Script (API JSON)
-    const API_URL = 'https://script.google.com/macros/s/AKfycbwPe8_LP0HcrslwL6Dd_wqBQnPCoCXAPWD_6vluQQB8TfS9yDSaeE6ZhukdTshUgItC/exec';
+    const API_URL = 'https://script.google.com/macros/s/AKfycbyrkUecDPCsR4GW1wcNI39_sxWiqU_xfGazPeWdKQuYqow_Yvt92jAgbDdxsl7GuRt8/exec';
 
     let currentData = null;
     let bulananData = null;
@@ -10621,17 +10617,6 @@
       const statusCls = getStatusPillClass(emp.status);
       const activeDriveRec = getActiveDriveGajiRecord();
       let noticesHtml = '';
-      if (activeDriveRec && activeDriveRec.spreadsheetId) {
-        noticesHtml += '<div class="gaji-slip-notice info" style="align-items:center; justify-content:space-between; flex-wrap:wrap;">'
-          + '<div style="display:flex; align-items:center; gap:7px;"><span>&#x1F4C4;</span><div><strong>Tujuan Penyimpanan:</strong> Sheet <strong>' + escapeHtml(activeDriveRec.sheetName || '-') + '</strong> (Folder: ' + escapeHtml(activeDriveRec.folderName || '-') + ')</div></div>'
-          + (activeDriveRec.spreadsheetUrl ? ('<a class="kh-drive-link" href="' + escapeHtml(activeDriveRec.spreadsheetUrl) + '" target="_blank" rel="noopener">Buka Sheet &#x2197;</a>') : '')
-          + '</div>';
-      } else {
-        noticesHtml += '<div class="gaji-slip-notice warn" style="align-items:center; justify-content:space-between; flex-wrap:wrap;">'
-          + '<div style="display:flex; align-items:center; gap:7px;"><span>&#x26A0;</span><div>Spreadsheet Drive periode ini belum dibuat. Buat terlebih dahulu di menu <strong>Setting</strong> agar hasil koreksi tersimpan langsung ke sheet baru di Google Drive.</div></div>'
-          + (hasMenuAccess('setting') ? '<button type="button" class="kh-drive-link" style="cursor:pointer;" onclick="closeKoreksiGajiHarianModal(); navigateTo(\'setting\'); switchSettingSubPage(\'penyimpanan\');">Buka Setting &rarr;</button>' : '')
-          + '</div>';
-      }
       if (gajiHarianMasterError) {
         noticesHtml += '<div class="gaji-slip-notice warn"><span>&#x26A0;</span><div><strong>Tarif GJKaryHarian belum terbaca:</strong> ' + escapeHtml(gajiHarianMasterError) + '</div></div>';
       } else if (!salaryRow) {
@@ -10734,57 +10719,15 @@
         + '    <div class="kh-adj-total"><span>Total Potongan</span><span id="khSubTotalPotongan">-Rp 0</span></div>'
         + '  </div>'
         + '</div>'
-        + '<div>'
-        + '  <div class="gaji-slip-section-title"><span>Perbandingan Perhitungan Gaji (Live)</span><span class="gaji-slip-source-tag">Sheet: GJKaryHarian &bull; NIK: ' + escapeHtml(emp.nik || '-') + '</span></div>'
-        + '  <div class="gaji-slip-table-wrap">'
-        + '    <table class="gaji-slip-table">'
-        + '      <thead>'
-        + '        <tr>'
-        + '          <th>Komponen Gaji</th>'
-        + '          <th class="num">Data Asli</th>'
-        + '          <th class="num">Nilai Koreksi</th>'
-        + '          <th class="num">Tarif Satuan</th>'
-        + '          <th class="num">Subtotal Koreksi</th>'
-        + '        </tr>'
-        + '      </thead>'
-        + '      <tbody>'
-        + '        <tr>'
-        + '          <td><div class="gaji-comp-name">Gaji Pokok Harian</div><div class="gaji-comp-sub">Hari Kerja &times; Gaji Pokok / Hari</div></td>'
-        + '          <td class="num">' + escapeHtml(formatNumIndo(hariAsli)) + ' Hari</td>'
-        + '          <td class="num"><span id="khPreviewHariVal" class="gaji-vol-pill">' + escapeHtml(formatNumIndo(hariInit)) + ' Hari</span></td>'
-        + '          <td class="num">' + escapeHtml(formatRupiah(tarifGajiPokok)) + ' / hari</td>'
-        + '          <td class="num"><span id="khPreviewHariSub" class="gaji-subtotal-val">Rp 0</span></td>'
-        + '        </tr>'
-        + '        <tr>'
-        + '          <td><div class="gaji-comp-name">Upah Lembur</div><div class="gaji-comp-sub">Jam Lembur &times; Tarif Lembur / Jam</div></td>'
-        + '          <td class="num">' + escapeHtml(formatNumIndo(lemburAsli)) + ' Jam</td>'
-        + '          <td class="num"><span id="khPreviewLemburVal" class="gaji-vol-pill">' + escapeHtml(formatNumIndo(lemburInit)) + ' Jam</span></td>'
-        + '          <td class="num">' + escapeHtml(formatRupiah(tarifLemburPerJam)) + ' / jam</td>'
-        + '          <td class="num"><span id="khPreviewLemburSub" class="gaji-subtotal-val">Rp 0</span></td>'
-        + '        </tr>'
-        + '        <tr>'
-        + '          <td><div class="gaji-comp-name" style="color:#065f46;">Pemasukan Tambahan (+)</div><div id="khPreviewMasukDetail" class="gaji-comp-sub">Fee Pekerjaan, Bonus, Lainnya</div></td>'
-        + '          <td class="num">Rp 0</td>'
-        + '          <td class="num"><span class="gaji-vol-pill" style="background:#dcfce7; color:#15803d;">Pemasukan</span></td>'
-        + '          <td class="num">-</td>'
-        + '          <td class="num"><span id="khPreviewMasukSub" class="gaji-subtotal-val" style="color:#047857;">+Rp 0</span></td>'
-        + '        </tr>'
-        + '        <tr>'
-        + '          <td><div class="gaji-comp-name" style="color:#991b1b;">Potongan (-)</div><div id="khPreviewPotDetail" class="gaji-comp-sub">Bon Pinjam, Denda Terlambat Dll, Sumbangan, Lainnya</div></td>'
-        + '          <td class="num">Rp 0</td>'
-        + '          <td class="num"><span class="gaji-vol-pill" style="background:#fee2e2; color:#b91c1c;">Potongan</span></td>'
-        + '          <td class="num">-</td>'
-        + '          <td class="num"><span id="khPreviewPotSub" class="gaji-subtotal-val" style="color:#b91c1c;">-Rp 0</span></td>'
-        + '        </tr>'
-        + '      </tbody>'
-        + '      <tfoot>'
-        + '        <tr>'
-        + '          <td colspan="4">TOTAL GAJI SETELAH KOREKSI</td>'
-        + '          <td id="khPreviewGrandTotal" class="num">Rp 0</td>'
-        + '        </tr>'
-        + '      </tfoot>'
-        + '    </table>'
-        + '  </div>'
+        + '<div class="gaji-slip-table-wrap">'
+        + '  <table class="gaji-slip-table">'
+        + '    <tfoot>'
+        + '      <tr>'
+        + '        <td>TOTAL GAJI SETELAH KOREKSI</td>'
+        + '        <td id="khPreviewGrandTotal" class="num">Rp 0</td>'
+        + '      </tr>'
+        + '    </tfoot>'
+        + '  </table>'
         + '</div>';
 
       recalcKoreksiGajiPreview();
