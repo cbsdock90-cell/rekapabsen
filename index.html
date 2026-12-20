@@ -4559,11 +4559,12 @@
     }
 
     /* Print / Save PDF Styling */
+    @page {
+      size: landscape;
+      margin: 8mm;
+    }
+
     @media print {
-      @page {
-        size: landscape;
-        margin: 8mm;
-      }
 
       html,
       body,
@@ -4991,6 +4992,42 @@
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 12px;
+    }
+
+    .ghe-modal-card.wide {
+      max-width: 780px;
+    }
+
+    .ghe-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .ghe-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .ghe-input.green {
+      color: #34d399;
+      background: #162646;
+      font-weight: 700;
+    }
+
+    .ghe-input.red {
+      color: #f87171;
+      background: #162646;
+      font-weight: 700;
+    }
+
+    @media (max-width: 640px) {
+
+      .ghe-grid-3,
+      .ghe-grid-2 {
+        grid-template-columns: 1fr;
+      }
     }
 
     .ghe-summary-box {
@@ -5431,6 +5468,15 @@
             <path d="M12 18V6" />
           </svg>
           <span>Gaji Karyawan Harian</span>
+        </button>
+
+        <button class="nav-item" data-page="gaji-direksi" onclick="navigateTo('gaji-direksi')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+            stroke-linejoin="round">
+            <rect x="2" y="7" width="20" height="14" rx="2" ry="2" />
+            <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+          </svg>
+          <span>Gaji Direktur Dan Direksi</span>
         </button>
 
         <div class="nav-divider"></div>
@@ -5894,6 +5940,53 @@
             <div id="karyawanCounter">Menampilkan 0 karyawan</div>
             <div id="karyawanBreakdown">Bulanan: 0 &bull; Harian: 0</div>
             <div id="karyawanUpdatedAt">Sheet: DataKaryawan</div>
+          </footer>
+        </section>
+
+        <!-- VIEW 2B-1B: GAJI KARYAWAN BULANAN (Khusus Karyawan Bulanan, Sheet GJKaryBulanan) -->
+        <section id="view-gaji-bulanan" class="page-view">
+          <section class="toolbar">
+            <div class="filters-left">
+              <div class="field">
+                <label for="filterGajiBulananBulan">Bulan</label>
+                <select id="filterGajiBulananBulan" onchange="onGajiBulananPeriodFilterChange()"></select>
+              </div>
+              <div class="field">
+                <label for="filterGajiBulananTahun">Tahun</label>
+                <select id="filterGajiBulananTahun" onchange="onGajiBulananPeriodFilterChange()"></select>
+              </div>
+              <div class="field">
+                <label for="filterGajiBulananBagian">Bagian</label>
+                <select id="filterGajiBulananBagian" onchange="renderGajiBulananGrid()">
+                  <option value="">Semua Bagian</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="searchGajiBulanan">Cari Karyawan</label>
+                <input id="searchGajiBulanan" type="search" placeholder="Ketik NIK, nama, bagian..."
+                  oninput="renderGajiBulananGrid()" />
+              </div>
+            </div>
+
+            <div class="actions-right">
+              <button class="btn" onclick="refreshGajiBulananData()"
+                title="Muat ulang data karyawan bulanan &amp; master GJKaryBulanan">
+                &#x21bb; Refresh
+              </button>
+              <button class="btn btn-primary" onclick="window.print()" title="Cetak atau Simpan ke PDF">
+                &#x1F5A8; Cetak / PDF
+              </button>
+            </div>
+          </section>
+
+          <main class="karyawan-scroll">
+            <div id="gajiBulananGrid" class="karyawan-grid"></div>
+          </main>
+
+          <footer class="statusbar">
+            <div id="gajiBulananCounter">Menampilkan 0 karyawan bulanan</div>
+            <div id="gajiBulananBreakdown">Khusus Karyawan Bulanan: 0</div>
+            <div id="gajiBulananUpdatedAt">Sheet: DataKaryawan &amp; GJKaryBulanan</div>
           </footer>
         </section>
 
@@ -7263,6 +7356,241 @@
     </div>
   </div>
 
+  <!-- Modal Detail Profil & Data Gaji Karyawan Bulanan (Tombol Lihat) -->
+  <div id="gajiBulananViewModal" class="modal-backdrop hidden"
+    onclick="onKaryawanModalBackdrop(event, 'gajiBulananViewModal')">
+    <div class="modal-card" style="max-width: 760px;" role="dialog" aria-modal="true" aria-labelledby="gbvModalTitle">
+      <div class="modal-header">
+        <div>
+          <h2 id="gbvModalTitle">PROFIL &amp; DATA GAJI KARYAWAN BULANAN</h2>
+          <div class="modal-meta">
+            <span id="gbvModalNik" class="modal-badge">NIK: -</span>
+            <span id="gbvModalBagian" class="modal-badge">-</span>
+            <span>Sheet: DataKaryawan &amp; GJKaryBulanan</span>
+          </div>
+        </div>
+        <button class="modal-close" onclick="closeGajiBulananViewModal()" title="Tutup">&times;</button>
+      </div>
+      <div id="gbvModalBody" class="modal-body"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" onclick="closeGajiBulananViewModal()">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Edit Gaji Master Karyawan Bulanan (Sheet GJKaryBulanan — Persis Gambar 2) -->
+  <div id="gajiBulananEditModal" class="modal-backdrop hidden"
+    onclick="onKaryawanModalBackdrop(event, 'gajiBulananEditModal')">
+    <div class="ghe-modal-card wide" role="dialog" aria-modal="true" aria-labelledby="gbeModalTitle">
+      <div class="ghe-header">
+        <div class="ghe-header-left">
+          <div class="ghe-header-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+              stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+              <line x1="16" y1="2" x2="16" y2="6" />
+              <line x1="8" y1="2" x2="8" y2="6" />
+              <line x1="3" y1="10" x2="21" y2="10" />
+            </svg>
+          </div>
+          <h2 id="gbeModalTitle">Edit Gaji Master</h2>
+        </div>
+        <button type="button" class="ghe-close" onclick="closeGajiBulananEditModal()" title="Tutup">&times;</button>
+      </div>
+
+      <form id="gajiBulananEditForm" onsubmit="submitGajiBulananEditForm(event)">
+        <input type="hidden" id="gbeRowNumber" value="" />
+        <div class="ghe-body">
+          <div id="gbeStatusMsg" class="ghe-msg"></div>
+
+          <!-- IDENTITAS KARYAWAN BULANAN (KOLOM A - B) -->
+          <div>
+            <div class="ghe-sec-head">
+              <div class="ghe-sec-title">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                  <circle cx="12" cy="7" r="4" />
+                </svg>
+                IDENTITAS KARYAWAN BULANAN (KOLOM A &ndash; B &bull; SHEET: GJKARYBULANAN)
+              </div>
+            </div>
+            <div class="ghe-id-grid">
+              <div class="ghe-field">
+                <label for="gbeNik">NIK (Kolom A)</label>
+                <input id="gbeNik" class="ghe-input" type="text" readonly />
+              </div>
+              <div class="ghe-field">
+                <label for="gbeNama">Nama Karyawan (Kolom B)</label>
+                <input id="gbeNama" class="ghe-input" type="text" readonly />
+              </div>
+              <div class="ghe-field">
+                <label for="gbeBagian">Bagian</label>
+                <input id="gbeBagian" class="ghe-input" type="text" readonly />
+              </div>
+            </div>
+          </div>
+
+          <!-- DATA GAJI (KOLOM C - J) -->
+          <div>
+            <div class="ghe-sec-head">
+              <div class="ghe-sec-title" style="color:#34d399;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <circle cx="12" cy="12" r="10" />
+                  <line x1="12" y1="8" x2="12" y2="16" />
+                  <line x1="8" y1="12" x2="16" y2="12" />
+                </svg>
+                DATA GAJI (KOLOM C &ndash; J)
+              </div>
+              <div class="ghe-sec-hint">Tekan <span class="ghe-kbd">ENTER</span> untuk pindah ke input berikutnya</div>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:12px;">
+              <div class="ghe-grid-3">
+                <div class="ghe-field">
+                  <label for="gbeGajiPokok">C. Gaji Pokok (Rp.) <span class="req">*</span></label>
+                  <input id="gbeGajiPokok" class="ghe-input editable gbe-nav-input" type="text" inputmode="numeric"
+                    placeholder="Rp. 0" oninput="onGajiBulananFieldInput(this)"
+                    onkeydown="onGajiBulananEnterNav(event, this)" onfocus="this.select()" />
+                </div>
+                <div class="ghe-field">
+                  <label for="gbeTunjProyek">D. Tunj. Proyek (Rp.)</label>
+                  <input id="gbeTunjProyek" class="ghe-input editable gbe-nav-input" type="text" inputmode="numeric"
+                    placeholder="Rp. 0" oninput="onGajiBulananFieldInput(this)"
+                    onkeydown="onGajiBulananEnterNav(event, this)" onfocus="this.select()" />
+                </div>
+                <div class="ghe-field">
+                  <label for="gbeTunjTransport">E. Tunj. Transport (Rp.)</label>
+                  <input id="gbeTunjTransport" class="ghe-input editable gbe-nav-input" type="text" inputmode="numeric"
+                    placeholder="Rp. 0" oninput="onGajiBulananFieldInput(this)"
+                    onkeydown="onGajiBulananEnterNav(event, this)" onfocus="this.select()" />
+                </div>
+              </div>
+
+              <div class="ghe-grid-3">
+                <div class="ghe-field">
+                  <label for="gbeTunjPensiun">F. Tunj. Pensiun (Rp.)</label>
+                  <input id="gbeTunjPensiun" class="ghe-input editable gbe-nav-input" type="text" inputmode="numeric"
+                    placeholder="Rp. 0" oninput="onGajiBulananFieldInput(this)"
+                    onkeydown="onGajiBulananEnterNav(event, this)" onfocus="this.select()" />
+                </div>
+                <div class="ghe-field">
+                  <label for="gbeUangMakan">G. Uang Makan (Rp.)</label>
+                  <input id="gbeUangMakan" class="ghe-input editable gbe-nav-input" type="text" inputmode="numeric"
+                    placeholder="Rp. 0" oninput="onGajiBulananFieldInput(this)"
+                    onkeydown="onGajiBulananEnterNav(event, this)" onfocus="this.select()" />
+                </div>
+                <div class="ghe-field">
+                  <label for="gbeLembur">H. Lembur PerJam (Rp.)</label>
+                  <input id="gbeLembur" class="ghe-input editable gbe-nav-input" type="text" inputmode="numeric"
+                    placeholder="Rp. 0" oninput="onGajiBulananFieldInput(this)"
+                    onkeydown="onGajiBulananEnterNav(event, this)" onfocus="this.select()" />
+                </div>
+              </div>
+
+              <div class="ghe-grid-2">
+                <div class="ghe-field">
+                  <label for="gbeInsentiveProyek">I. Insentive Proyek (Rp.)</label>
+                  <input id="gbeInsentiveProyek" class="ghe-input editable gbe-nav-input" type="text"
+                    inputmode="numeric" placeholder="Rp. 0" oninput="onGajiBulananFieldInput(this)"
+                    onkeydown="onGajiBulananEnterNav(event, this)" onfocus="this.select()" />
+                </div>
+                <div class="ghe-field">
+                  <label for="gbeTotalGajiKotor">J. Total Gaji Kotor (Otomatis)</label>
+                  <input id="gbeTotalGajiKotor" class="ghe-input green" type="text" readonly value="Rp. 0" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- DATA POTONGAN (KOLOM K - Q) -->
+          <div>
+            <div class="ghe-sec-head">
+              <div class="ghe-sec-title" style="color:#f87171;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <circle cx="12" cy="12" r="10" />
+                  <line x1="8" y1="12" x2="16" y2="12" />
+                </svg>
+                DATA POTONGAN (KOLOM K &ndash; Q)
+              </div>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:12px;">
+              <div class="ghe-grid-3">
+                <div class="ghe-field">
+                  <label for="gbeKoperasi">K. Koperasi (Rp.)</label>
+                  <input id="gbeKoperasi" class="ghe-input editable gbe-nav-input" type="text" inputmode="numeric"
+                    placeholder="Rp. 0" oninput="onGajiBulananFieldInput(this)"
+                    onkeydown="onGajiBulananEnterNav(event, this)" onfocus="this.select()" />
+                </div>
+                <div class="ghe-field">
+                  <label for="gbeSumbangan">L. Sumbangan (Rp.)</label>
+                  <input id="gbeSumbangan" class="ghe-input editable gbe-nav-input" type="text" inputmode="numeric"
+                    placeholder="Rp. 0" oninput="onGajiBulananFieldInput(this)"
+                    onkeydown="onGajiBulananEnterNav(event, this)" onfocus="this.select()" />
+                </div>
+                <div class="ghe-field">
+                  <label for="gbeBpjsTk">M. BPJS Tenaga Kerja (Rp.)</label>
+                  <input id="gbeBpjsTk" class="ghe-input editable gbe-nav-input" type="text" inputmode="numeric"
+                    placeholder="Rp. 0" oninput="onGajiBulananFieldInput(this)"
+                    onkeydown="onGajiBulananEnterNav(event, this)" onfocus="this.select()" />
+                </div>
+              </div>
+
+              <div class="ghe-grid-3">
+                <div class="ghe-field">
+                  <label for="gbeBpjsKes">N. BPJS Kesehatan (Rp.)</label>
+                  <input id="gbeBpjsKes" class="ghe-input editable gbe-nav-input" type="text" inputmode="numeric"
+                    placeholder="Rp. 0" oninput="onGajiBulananFieldInput(this)"
+                    onkeydown="onGajiBulananEnterNav(event, this)" onfocus="this.select()" />
+                </div>
+                <div class="ghe-field">
+                  <label for="gbeBonPinjam">O. Bon Pinjam (Rp.)</label>
+                  <input id="gbeBonPinjam" class="ghe-input editable gbe-nav-input" type="text" inputmode="numeric"
+                    placeholder="Rp. 0" oninput="onGajiBulananFieldInput(this)"
+                    onkeydown="onGajiBulananEnterNav(event, this)" onfocus="this.select()" />
+                </div>
+                <div class="ghe-field">
+                  <label for="gbePotLain">P. Potongan Lainnya (Rp.)</label>
+                  <input id="gbePotLain" class="ghe-input editable gbe-nav-input" type="text" inputmode="numeric"
+                    placeholder="Rp. 0" oninput="onGajiBulananFieldInput(this)"
+                    onkeydown="onGajiBulananEnterNav(event, this)" onfocus="this.select()" />
+                </div>
+              </div>
+
+              <div class="ghe-field">
+                <label for="gbeTotalPotongan">Q. Total Potongan (Otomatis)</label>
+                <input id="gbeTotalPotongan" class="ghe-input red" type="text" readonly value="Rp. 0" />
+              </div>
+            </div>
+          </div>
+
+          <!-- ESTIMASI TOTAL GAJI BERSIH -->
+          <div class="ghe-summary-box">
+            <div>
+              <div class="ghe-summary-title">Estimasi Total Gaji Bersih (Total Gaji Kotor - Total Potongan)</div>
+              <div id="gbeSummarySub" class="ghe-summary-sub">Gaji Kotor Rp. 0 - Total Potongan Rp. 0</div>
+            </div>
+            <div id="gbeSummaryVal" class="ghe-summary-val">Rp. 0</div>
+          </div>
+        </div>
+
+        <div class="ghe-footer" style="justify-content:flex-end;">
+          <div class="ghe-footer-right">
+            <button type="button" class="ghe-btn-cancel" onclick="closeGajiBulananEditModal()">Batal</button>
+            <button type="submit" id="gbeSaveBtn" class="ghe-btn-save">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+                <polyline points="17 21 17 13 7 13 7 21" />
+                <polyline points="7 3 7 8 15 8" />
+              </svg>
+              Simpan Perubahan Gaji
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Modal Detail Profil & Data Gaji Karyawan Harian (Tombol Lihat) -->
   <div id="gajiHarianViewModal" class="modal-backdrop hidden"
     onclick="onKaryawanModalBackdrop(event, 'gajiHarianViewModal')">
@@ -7535,7 +7863,7 @@
 
   <script>
     // Web App URL Google Apps Script (API JSON)
-    const API_URL = 'https://script.google.com/macros/s/AKfycbyrkUecDPCsR4GW1wcNI39_sxWiqU_xfGazPeWdKQuYqow_Yvt92jAgbDdxsl7GuRt8/exec';
+    const API_URL = 'https://script.google.com/macros/s/AKfycbxmIuhmYWvJN-XYTAD1JVRRlAg-wZDUwfTrelLTLf4yTMy9T9BsVAsOT3h51vgjj5oy/exec';
 
     let currentData = null;
     let bulananData = null;
@@ -7595,6 +7923,7 @@
       { id: 'gaji-bulanan', label: 'Gaji Karyawan Bulanan' },
       { id: 'gaji-harian', label: 'Gaji Karyawan Harian' },
       { id: 'gaji-harian-edit', label: 'Tombol Edit Gaji Harian' },
+      { id: 'gaji-direksi', label: 'Gaji Direktur Dan Direksi' },
       { id: 'absen-bulanan', label: 'Absen Bulanan' },
       { id: 'absen-harian', label: 'Absen Harian' },
       { id: 'edit-absen', label: 'Edit Data Absen' },
@@ -7619,13 +7948,18 @@
       },
       'gaji-bulanan': {
         title: 'GAJI KARYAWAN BULANAN',
-        desc: 'Pengaturan gaji pokok, tunjangan, dan komponen gaji untuk karyawan bulanan.',
-        ready: false
+        desc: 'Pengaturan gaji pokok, tunjangan, potongan, dan master gaji karyawan bulanan (GJKaryBulanan).',
+        ready: true
       },
       'gaji-harian': {
         title: 'GAJI KARYAWAN HARIAN',
         desc: 'Pengaturan upah harian, tarif lembur, dan komponen gaji untuk karyawan harian.',
         ready: true
+      },
+      'gaji-direksi': {
+        title: 'GAJI DIREKTUR DAN DIREKSI',
+        desc: 'Pengaturan gaji pokok, tunjangan, dan komponen gaji Direktur dan Direksi.',
+        ready: false
       },
       'absen-bulanan': {
         title: 'REKAPITULASI ABSENSI KARYAWAN BULANAN',
@@ -7706,7 +8040,7 @@
       const subtitleEl = document.getElementById('pageSubtitle');
       const topbarKpi = document.getElementById('topbarKpiGroup');
 
-      const activeDataset = (activePageId === 'absen-bulanan' || activePageId === 'koreksi-bulanan' || activePageId === 'laporan-bulanan') ? bulananData : currentData;
+      const activeDataset = (activePageId === 'absen-bulanan' || activePageId === 'gaji-bulanan' || activePageId === 'koreksi-bulanan' || activePageId === 'laporan-bulanan') ? bulananData : currentData;
       const isAttendancePage = activePageId === 'absen-harian' || activePageId === 'absen-bulanan';
 
       if (isAttendancePage && activeDataset && activeDataset.title) {
@@ -7816,6 +8150,7 @@
       const viewAbsen = document.getElementById('view-absen-harian');
       const viewBulanan = document.getElementById('view-absen-bulanan');
       const viewKaryawan = document.getElementById('view-data-karyawan');
+      const viewGajiBulanan = document.getElementById('view-gaji-bulanan');
       const viewGajiHarian = document.getElementById('view-gaji-harian');
       const viewKoreksiBulanan = document.getElementById('view-koreksi-bulanan');
       const viewKoreksiHarian = document.getElementById('view-koreksi-harian');
@@ -7829,6 +8164,7 @@
       viewAbsen.classList.toggle('active', activePageId === 'absen-harian');
       viewBulanan.classList.toggle('active', activePageId === 'absen-bulanan');
       viewKaryawan.classList.toggle('active', activePageId === 'data-karyawan');
+      if (viewGajiBulanan) viewGajiBulanan.classList.toggle('active', activePageId === 'gaji-bulanan');
       viewGajiHarian.classList.toggle('active', activePageId === 'gaji-harian');
       if (viewKoreksiBulanan) viewKoreksiBulanan.classList.toggle('active', activePageId === 'koreksi-bulanan');
       viewKoreksiHarian.classList.toggle('active', activePageId === 'koreksi-harian');
@@ -7843,6 +8179,7 @@
         && activePageId !== 'absen-harian'
         && activePageId !== 'absen-bulanan'
         && activePageId !== 'data-karyawan'
+        && activePageId !== 'gaji-bulanan'
         && activePageId !== 'gaji-harian'
         && activePageId !== 'koreksi-bulanan'
         && activePageId !== 'koreksi-harian'
@@ -7860,6 +8197,21 @@
           loadKaryawanData(false);
         } else {
           renderKaryawanGrid();
+        }
+      } else if (activePageId === 'gaji-bulanan') {
+        if (!karyawanData) {
+          renderGajiBulananGrid();
+          loadKaryawanData(false);
+        } else {
+          renderGajiBulananGrid();
+        }
+        if (!bulananData) {
+          loadBulananData();
+        } else {
+          syncGajiBulananPeriodFilters();
+        }
+        if (!gajiBulananMasterData && !gajiBulananMasterLoading) {
+          loadGajiBulananMaster(false);
         }
       } else if (activePageId === 'gaji-harian') {
         if (!karyawanData) {
@@ -8060,7 +8412,7 @@
       const grid = document.getElementById('dashModulesGrid');
       if (!grid) return;
       const order = [
-        'data-karyawan', 'gaji-bulanan', 'gaji-harian',
+        'data-karyawan', 'gaji-bulanan', 'gaji-harian', 'gaji-direksi',
         'absen-bulanan', 'absen-harian', 'edit-absen',
         'koreksi-bulanan', 'koreksi-harian',
         'laporan-bulanan', 'laporan-harian',
@@ -8362,6 +8714,7 @@
 
       renderBulananTableHead(data.dayGroups);
       renderBulananTableBody();
+      syncGajiBulananPeriodFilters();
       syncKoreksiBulananPeriodFilters();
       renderKoreksiBulananGrid();
       if (pendingKoreksiBulananEmpIdx !== null) {
@@ -9318,6 +9671,8 @@
         closeGajiHarianSlipModal();
         closeGajiHarianEditModal();
         closeGajiHarianViewModal();
+        closeGajiBulananEditModal();
+        closeGajiBulananViewModal();
         closeKoreksiGajiHarianModal();
         closeKoreksiGajiBulananModal();
         closeDriveFolderPickerModal();
@@ -9464,9 +9819,10 @@
         }
       }
 
-      // Sinkronkan filter Bagian di halaman Koreksi Gaji Bulanan (khusus karyawan Bulanan)
+      // Sinkronkan filter Bagian di halaman Gaji Karyawan Bulanan & Koreksi Gaji Bulanan (khusus karyawan Bulanan)
+      const gbBagianSel = document.getElementById('filterGajiBulananBagian');
       const kbBagianSel = document.getElementById('filterKoreksiBulananBagian');
-      if (kbBagianSel) {
+      if (gbBagianSel || kbBagianSel) {
         const bulananBagianSet = {};
         (Array.isArray(data.rows) ? data.rows : []).forEach(r => {
           if (String(r.status || '').toLowerCase().indexOf('bulanan') !== -1) {
@@ -9475,13 +9831,24 @@
           }
         });
         const kbBagianList = Object.keys(bulananBagianSet).sort();
-        const prevKbBagian = kbBagianSel.value;
-        let kbBHtml = '<option value="">Semua Bagian</option>';
-        kbBagianList.forEach(b => {
-          const sel = b === prevKbBagian ? ' selected' : '';
-          kbBHtml += '<option value="' + escapeHtml(b) + '"' + sel + '>' + escapeHtml(b) + '</option>';
-        });
-        kbBagianSel.innerHTML = kbBHtml;
+        if (gbBagianSel) {
+          const prevGbBagian = gbBagianSel.value;
+          let gbBHtml = '<option value="">Semua Bagian</option>';
+          kbBagianList.forEach(b => {
+            const sel = b === prevGbBagian ? ' selected' : '';
+            gbBHtml += '<option value="' + escapeHtml(b) + '"' + sel + '>' + escapeHtml(b) + '</option>';
+          });
+          gbBagianSel.innerHTML = gbBHtml;
+        }
+        if (kbBagianSel) {
+          const prevKbBagian = kbBagianSel.value;
+          let kbBHtml = '<option value="">Semua Bagian</option>';
+          kbBagianList.forEach(b => {
+            const sel = b === prevKbBagian ? ' selected' : '';
+            kbBHtml += '<option value="' + escapeHtml(b) + '"' + sel + '>' + escapeHtml(b) + '</option>';
+          });
+          kbBagianSel.innerHTML = kbBHtml;
+        }
       }
     }
 
@@ -9498,11 +9865,14 @@
       if (eaUpdated) eaUpdated.textContent = 'Terakhir diperbarui: ' + (data.updatedAt || '-');
       const ghUpdated = document.getElementById('gajiHarianUpdatedAt');
       if (ghUpdated) ghUpdated.textContent = 'Terakhir diperbarui: ' + (data.updatedAt || '-');
+      const gbUpdated = document.getElementById('gajiBulananUpdatedAt');
+      if (gbUpdated) gbUpdated.textContent = 'Terakhir diperbarui: ' + (data.updatedAt || '-');
       const khUpdated = document.getElementById('koreksiHarianUpdatedAt');
       if (khUpdated) khUpdated.textContent = 'Terakhir diperbarui: ' + (data.updatedAt || '-');
       const kbUpdated = document.getElementById('koreksiBulananUpdatedAt');
       if (kbUpdated) kbUpdated.textContent = 'Terakhir diperbarui: ' + (data.updatedAt || '-');
       renderKaryawanGrid();
+      renderGajiBulananGrid();
       renderGajiHarianGrid();
       renderKoreksiBulananGrid();
       renderKoreksiHarianGrid();
@@ -12907,6 +13277,426 @@
         .catch(onFailure);
     }
 
+    /* ==================== GAJI KARYAWAN BULANAN (GJKaryBulanan) ==================== */
+    let activeGajiBulananViewEmpIdx = null;
+    let activeGajiBulananEditEmpIdx = null;
+
+    function syncGajiBulananPeriodFilters() {
+      const bulanSel = document.getElementById('filterGajiBulananBulan');
+      const tahunSel = document.getElementById('filterGajiBulananTahun');
+      if (!bulanSel || !tahunSel) return;
+
+      if (bulananData && bulananData.filters) {
+        populateSelect('filterGajiBulananBulan', bulananData.filters.bulan.options, bulananData.filters.bulan.value);
+        populateSelect('filterGajiBulananTahun', bulananData.filters.tahun.options, bulananData.filters.tahun.value);
+      } else if (bulanSel.options.length === 0) {
+        const now = new Date();
+        const curBulan = BULAN_INDO[now.getMonth()];
+        const curTahun = String(now.getFullYear());
+        populateSelect('filterGajiBulananBulan', BULAN_INDO.slice(), curBulan);
+        populateSelect('filterGajiBulananTahun', [String(now.getFullYear() - 1), curTahun, String(now.getFullYear() + 1)], curTahun);
+      }
+    }
+
+    function onGajiBulananPeriodFilterChange() {
+      const bulan = (document.getElementById('filterGajiBulananBulan') && document.getElementById('filterGajiBulananBulan').value) || '';
+      const tahun = (document.getElementById('filterGajiBulananTahun') && document.getElementById('filterGajiBulananTahun').value) || '';
+      loadBulananData({ bulan: bulan, tahun: tahun });
+    }
+
+    function refreshGajiBulananData() {
+      const bulanEl = document.getElementById('filterGajiBulananBulan');
+      const tahunEl = document.getElementById('filterGajiBulananTahun');
+      const filterParams = (bulanEl && bulanEl.value)
+        ? { bulan: bulanEl.value, tahun: tahunEl.value }
+        : null;
+      loadKaryawanData(false);
+      loadGajiBulananMaster(true);
+      loadBulananData(filterParams);
+    }
+
+    function renderGajiBulananGrid() {
+      const grid = document.getElementById('gajiBulananGrid');
+      if (!grid) return;
+
+      if (!karyawanData || !Array.isArray(karyawanData.rows)) {
+        grid.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:36px; color:#64748b;">Memuat data karyawan bulanan...</div>';
+        return;
+      }
+
+      const bagianFilter = ((document.getElementById('filterGajiBulananBagian') && document.getElementById('filterGajiBulananBagian').value) || '').trim().toLowerCase();
+      const keyword = ((document.getElementById('searchGajiBulanan') && document.getElementById('searchGajiBulanan').value) || '').trim().toLowerCase();
+
+      const bulananRows = karyawanData.rows
+        .map(function (row, idx) { return { row: row, idx: idx }; })
+        .filter(function (item) { return isActiveBulananEmployee(item.row); });
+
+      const filtered = bulananRows.filter(function (item) {
+        const r = item.row;
+        if (bagianFilter && String(r.bagian || '').toLowerCase() !== bagianFilter) return false;
+        if (keyword) {
+          const hay = [r.nik, r.nama, r.bagian, r.status, r.noKtp, r.noTelp, r.email, r.alamat].join(' ').toLowerCase();
+          if (hay.indexOf(keyword) === -1) return false;
+        }
+        return true;
+      });
+
+      const cntEl = document.getElementById('gajiBulananCounter');
+      const brkEl = document.getElementById('gajiBulananBreakdown');
+      if (cntEl) cntEl.textContent = 'Menampilkan ' + filtered.length + ' dari ' + bulananRows.length + ' karyawan bulanan';
+      if (brkEl) brkEl.textContent = 'Khusus Karyawan Bulanan: ' + bulananRows.length + ' \u2022 Sheet: GJKaryBulanan';
+
+      if (filtered.length === 0) {
+        grid.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:40px; color:#64748b; background:#fff; border:1px solid #e2e8f0; border-radius:12px;">Tidak ada data karyawan bulanan yang sesuai filter.</div>';
+        return;
+      }
+
+      grid.innerHTML = filtered.map(function (item) {
+        const r = item.row;
+        const statusLabel = r.status || 'BULANAN';
+        const statusCls = getStatusPillClass(r.status);
+        const subLine = 'NIK: ' + (r.nik || '-') + ' \u2022 ' + (r.bagian || '-');
+
+        return '<article class="emp-card">'
+          + '<div class="emp-card-head" style="cursor:pointer;" title="Klik untuk melihat profil &amp; data gaji bulanan" onclick="openGajiBulananViewModal(' + item.idx + ')">'
+          + buildAvatarHtml(r.foto, r.nama)
+          + '<div class="emp-head-text">'
+          + '<div class="emp-card-name" title="' + escapeHtml(r.nama) + '">' + escapeHtml(r.nama || '-') + '</div>'
+          + '<div class="emp-card-sub" title="' + escapeHtml(subLine) + '">' + escapeHtml(subLine) + '</div>'
+          + '</div>'
+          + '</div>'
+          + '<div class="emp-card-info">'
+          + '<div class="emp-info-row"><span class="emp-info-label">Status:</span><span class="emp-status-pill ' + statusCls + '">&#x2713; ' + escapeHtml(statusLabel) + '</span></div>'
+          + '<div class="emp-info-row"><span class="emp-info-label">No KTP:</span><span class="emp-info-val" title="' + escapeHtml(r.noKtp) + '">' + escapeHtml(r.noKtp || '-') + '</span></div>'
+          + '<div class="emp-info-row"><span class="emp-info-label">Telepon:</span><span class="emp-info-val">' + escapeHtml(r.noTelp || '-') + '</span></div>'
+          + '<div class="emp-info-row"><span class="emp-info-label">Email:</span><span class="emp-info-val" title="' + escapeHtml(r.email) + '">' + escapeHtml(r.email || '-') + '</span></div>'
+          + '</div>'
+          + '<div class="emp-card-actions">'
+          + '<button class="emp-btn emp-btn-view" onclick="openGajiBulananViewModal(' + item.idx + ')">'
+          + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>'
+          + 'Lihat</button>'
+          + '<button class="emp-btn emp-btn-gaji" onclick="openGajiBulananEditModal(' + item.idx + ')">'
+          + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg>'
+          + 'Gaji</button>'
+          + '</div>'
+          + '</article>';
+      }).join('');
+    }
+
+    function openGajiBulananViewModal(karyawanIdx) {
+      if (!karyawanData || !karyawanData.rows[karyawanIdx]) return;
+      activeGajiBulananViewEmpIdx = karyawanIdx;
+      const r = karyawanData.rows[karyawanIdx];
+
+      document.getElementById('gbvModalTitle').textContent = 'PROFIL & DATA GAJI — ' + (r.nama || '-');
+      document.getElementById('gbvModalNik').textContent = 'NIK: ' + (r.nik || '-');
+      document.getElementById('gbvModalBagian').textContent = r.bagian || '-';
+      document.getElementById('gajiBulananViewModal').classList.remove('hidden');
+
+      if (!gajiBulananMasterData && !gajiBulananMasterLoading) {
+        document.getElementById('gbvModalBody').innerHTML =
+          '<div style="text-align:center; padding:38px 16px; color:#64748b;">'
+          + '<div class="spinner" style="margin:0 auto 12px;"></div>'
+          + '<div style="font-weight:600; color:#334155;">Memuat data master gaji bulanan dari sheet GJKaryBulanan...</div>'
+          + '</div>';
+        loadGajiBulananMaster(false, function () {
+          renderGajiBulananViewModal();
+        });
+      } else {
+        renderGajiBulananViewModal();
+      }
+    }
+
+    function renderGajiBulananViewModal() {
+      if (activeGajiBulananViewEmpIdx === null || !karyawanData || !karyawanData.rows[activeGajiBulananViewEmpIdx]) return;
+      const r = karyawanData.rows[activeGajiBulananViewEmpIdx];
+      const statusCls = getStatusPillClass(r.status);
+      const ttl = [r.tempatLahir, r.tglLahir].filter(Boolean).join(', ') || '-';
+      const sal = findGajiBulananMasterForEmployee(r);
+
+      let salaryHtml = '';
+      if (sal) {
+        const gp = Math.round(Number(sal.gajiPokok) || 0);
+        const tp = Math.round(Number(sal.tunjProyek) || 0);
+        const tt = Math.round(Number(sal.tunjTransport) || 0);
+        const tpen = Math.round(Number(sal.tunjPensiun) || 0);
+        const um = Math.round(Number(sal.uangMakan) || 0);
+        const lmb = Math.round(Number(sal.lembur) || 0);
+        const ins = Math.round(Number(sal.insentiveProyek) || 0);
+        const gk = gp + tp + tt + tpen + um + ins;
+
+        const kop = Math.round(Number(sal.koperasi) || 0);
+        const sumb = Math.round(Number(sal.sumbangan) || 0);
+        const btk = Math.round(Number(sal.bpjsTk) || 0);
+        const bkes = Math.round(Number(sal.bpjsKes) || 0);
+        const bon = Math.round(Number(sal.bonPinjaman) || 0);
+        const potL = Math.round(Number(sal.potLain) || 0);
+        const totPot = kop + sumb + btk + bkes + bon + potL;
+        const gb = gk - totPot;
+
+        salaryHtml = ''
+          + '<div class="kb-info-box" style="margin-bottom:10px;">'
+          + '  <div class="kb-info-head"><span class="kb-info-title">Data Gaji Master (Kolom C &ndash; J)</span><span class="kb-info-sub-badge">Gaji Kotor: ' + escapeHtml(formatRpDot(gk)) + '</span></div>'
+          + '  <div class="kb-info-grid">'
+          + '    <div class="kb-info-item"><span class="kb-info-label">Gaji Pokok</span><span class="kb-info-val">' + escapeHtml(formatRpDot(gp)) + '</span></div>'
+          + '    <div class="kb-info-item"><span class="kb-info-label">Tunj. Proyek</span><span class="kb-info-val">' + escapeHtml(formatRpDot(tp)) + '</span></div>'
+          + '    <div class="kb-info-item"><span class="kb-info-label">Tunj. Transport</span><span class="kb-info-val">' + escapeHtml(formatRpDot(tt)) + '</span></div>'
+          + '    <div class="kb-info-item"><span class="kb-info-label">Tunj. Pensiun</span><span class="kb-info-val">' + escapeHtml(formatRpDot(tpen)) + '</span></div>'
+          + '    <div class="kb-info-item"><span class="kb-info-label">Uang Makan</span><span class="kb-info-val">' + escapeHtml(formatRpDot(um)) + '</span></div>'
+          + '    <div class="kb-info-item"><span class="kb-info-label">Lembur PerJam</span><span class="kb-info-val">' + escapeHtml(formatRpDot(lmb)) + '</span></div>'
+          + '    <div class="kb-info-item"><span class="kb-info-label">Insentive Proyek</span><span class="kb-info-val">' + escapeHtml(formatRpDot(ins)) + '</span></div>'
+          + '  </div>'
+          + '</div>'
+          + '<div class="kb-info-box" style="margin-bottom:10px;">'
+          + '  <div class="kb-info-head"><span class="kb-info-title" style="color:#991b1b;">Data Potongan (Kolom K &ndash; Q)</span><span class="kb-info-sub-badge" style="background:#fee2e2; color:#b91c1c;">Potongan: ' + escapeHtml(formatRpDot(totPot)) + '</span></div>'
+          + '  <div class="kb-info-grid">'
+          + '    <div class="kb-info-item"><span class="kb-info-label">Koperasi</span><span class="kb-info-val">' + escapeHtml(formatRpDot(kop)) + '</span></div>'
+          + '    <div class="kb-info-item"><span class="kb-info-label">Sumbangan</span><span class="kb-info-val">' + escapeHtml(formatRpDot(sumb)) + '</span></div>'
+          + '    <div class="kb-info-item"><span class="kb-info-label">BPJS Tenaga Kerja</span><span class="kb-info-val">' + escapeHtml(formatRpDot(btk)) + '</span></div>'
+          + '    <div class="kb-info-item"><span class="kb-info-label">BPJS Kesehatan</span><span class="kb-info-val">' + escapeHtml(formatRpDot(bkes)) + '</span></div>'
+          + '    <div class="kb-info-item"><span class="kb-info-label">Bon Pinjam</span><span class="kb-info-val">' + escapeHtml(formatRpDot(bon)) + '</span></div>'
+          + '    <div class="kb-info-item"><span class="kb-info-label">Potongan Lainnya</span><span class="kb-info-val">' + escapeHtml(formatRpDot(potL)) + '</span></div>'
+          + '  </div>'
+          + '</div>'
+          + '<div style="display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border-radius:10px; background:#0f172a; color:#f8fafc;">'
+          + '  <div><div style="font-size:12px; font-weight:700;">Estimasi Total Gaji Bersih</div><div style="font-size:11px; color:#94a3b8;">Gaji Kotor ' + escapeHtml(formatRpDot(gk)) + ' - Total Potongan ' + escapeHtml(formatRpDot(totPot)) + '</div></div>'
+          + '  <div style="font-size:19px; font-weight:800; color:#38bdf8;">' + escapeHtml(formatRpDot(gb)) + '</div>'
+          + '</div>';
+      } else {
+        salaryHtml = '<div style="padding:12px 14px; border-radius:10px; background:#fffbeb; border:1px solid #fde68a; color:#92400e; font-size:12.5px;">'
+          + 'Data gaji bulanan untuk NIK <strong>' + escapeHtml(r.nik || '-') + '</strong> belum ditemukan di sheet <strong>GJKaryBulanan</strong>. Klik tombol <strong>Gaji</strong> untuk mengaturnya.'
+          + '</div>';
+      }
+
+      document.getElementById('gbvModalBody').innerHTML = ''
+        + '<div class="emp-detail-hero">'
+        + buildAvatarHtml(r.foto, r.nama)
+        + '<div>'
+        + '<div style="font-size:18px; font-weight:700; color:#0f172a;">' + escapeHtml(r.nama || '-') + '</div>'
+        + '<div style="font-size:13px; color:#64748b; margin-top:2px;">NIK: ' + escapeHtml(r.nik || '-') + ' &bull; ' + escapeHtml(r.bagian || '-') + '</div>'
+        + '<div style="margin-top:8px;"><span class="emp-status-pill ' + statusCls + '">&#x2713; ' + escapeHtml(r.status || 'BULANAN') + '</span></div>'
+        + '</div>'
+        + '</div>'
+        + '<div>'
+        + '<div class="ghv-sec-label"><span>Data Gaji Master Bulanan</span><span style="font-weight:600; color:#64748b; text-transform:none;">Sheet: GJKaryBulanan</span></div>'
+        + salaryHtml
+        + '</div>'
+        + '<div>'
+        + '<div class="ghv-sec-label"><span>Biodata Karyawan</span><span style="font-weight:600; color:#64748b; text-transform:none;">Sheet: DataKaryawan</span></div>'
+        + '<div class="emp-detail-grid">'
+        + '<div class="emp-detail-item"><div class="lbl">No KTP</div><div class="val">' + escapeHtml(r.noKtp || '-') + '</div></div>'
+        + '<div class="emp-detail-item"><div class="lbl">No Telepon</div><div class="val">' + escapeHtml(r.noTelp || '-') + '</div></div>'
+        + '<div class="emp-detail-item"><div class="lbl">Email</div><div class="val">' + escapeHtml(r.email || '-') + '</div></div>'
+        + '<div class="emp-detail-item"><div class="lbl">Tanggal Masuk</div><div class="val">' + escapeHtml(r.tglMasuk || '-') + '</div></div>'
+        + '<div class="emp-detail-item full-span"><div class="lbl">Tempat, Tanggal Lahir</div><div class="val">' + escapeHtml(ttl) + '</div></div>'
+        + '<div class="emp-detail-item full-span"><div class="lbl">Alamat</div><div class="val">' + escapeHtml(r.alamat || '-') + '</div></div>'
+        + '</div>'
+        + '</div>';
+    }
+
+    function closeGajiBulananViewModal() {
+      const el = document.getElementById('gajiBulananViewModal');
+      if (el) el.classList.add('hidden');
+      activeGajiBulananViewEmpIdx = null;
+    }
+
+    function setGajiBulananEditMsg(type, text) {
+      const el = document.getElementById('gbeStatusMsg');
+      if (!el) return;
+      if (!text) {
+        el.className = 'ghe-msg';
+        el.textContent = '';
+        return;
+      }
+      el.className = 'ghe-msg show ' + (type || 'warn');
+      el.textContent = text;
+    }
+
+    function updateGajiBulananEditSummary() {
+      const gp = parseRpInputDigits(document.getElementById('gbeGajiPokok') && document.getElementById('gbeGajiPokok').value);
+      const tp = parseRpInputDigits(document.getElementById('gbeTunjProyek') && document.getElementById('gbeTunjProyek').value);
+      const tt = parseRpInputDigits(document.getElementById('gbeTunjTransport') && document.getElementById('gbeTunjTransport').value);
+      const tpen = parseRpInputDigits(document.getElementById('gbeTunjPensiun') && document.getElementById('gbeTunjPensiun').value);
+      const um = parseRpInputDigits(document.getElementById('gbeUangMakan') && document.getElementById('gbeUangMakan').value);
+      const ins = parseRpInputDigits(document.getElementById('gbeInsentiveProyek') && document.getElementById('gbeInsentiveProyek').value);
+      const totalGajiKotor = gp + tp + tt + tpen + um + ins;
+
+      const kop = parseRpInputDigits(document.getElementById('gbeKoperasi') && document.getElementById('gbeKoperasi').value);
+      const sumb = parseRpInputDigits(document.getElementById('gbeSumbangan') && document.getElementById('gbeSumbangan').value);
+      const btk = parseRpInputDigits(document.getElementById('gbeBpjsTk') && document.getElementById('gbeBpjsTk').value);
+      const bkes = parseRpInputDigits(document.getElementById('gbeBpjsKes') && document.getElementById('gbeBpjsKes').value);
+      const bon = parseRpInputDigits(document.getElementById('gbeBonPinjam') && document.getElementById('gbeBonPinjam').value);
+      const potL = parseRpInputDigits(document.getElementById('gbePotLain') && document.getElementById('gbePotLain').value);
+      const totalPotongan = kop + sumb + btk + bkes + bon + potL;
+      const gajiBersih = totalGajiKotor - totalPotongan;
+
+      const gkEl = document.getElementById('gbeTotalGajiKotor');
+      const potEl = document.getElementById('gbeTotalPotongan');
+      const subEl = document.getElementById('gbeSummarySub');
+      const valEl = document.getElementById('gbeSummaryVal');
+
+      if (gkEl) gkEl.value = formatRpDot(totalGajiKotor);
+      if (potEl) potEl.value = formatRpDot(totalPotongan);
+      if (subEl) subEl.textContent = 'Gaji Kotor ' + formatRpDot(totalGajiKotor) + ' - Total Potongan ' + formatRpDot(totalPotongan);
+      if (valEl) valEl.textContent = (gajiBersih < 0 ? '-' : '') + formatRpDot(Math.abs(gajiBersih));
+    }
+
+    function onGajiBulananFieldInput(inp) {
+      if (!inp) return;
+      const num = parseRpInputDigits(inp.value);
+      inp.value = formatRpDot(num);
+      updateGajiBulananEditSummary();
+    }
+
+    function onGajiBulananEnterNav(event, currentInp) {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      const inputs = Array.from(document.querySelectorAll('#gajiBulananEditForm .gbe-nav-input'));
+      const curIdx = inputs.indexOf(currentInp);
+      if (curIdx !== -1 && curIdx < inputs.length - 1) {
+        inputs[curIdx + 1].focus();
+        inputs[curIdx + 1].select();
+      } else {
+        submitGajiBulananEditForm(event);
+      }
+    }
+
+    function openGajiBulananEditModal(karyawanIdx) {
+      if (!karyawanData || !karyawanData.rows[karyawanIdx]) return;
+      activeGajiBulananEditEmpIdx = karyawanIdx;
+      const emp = karyawanData.rows[karyawanIdx];
+
+      document.getElementById('gbeModalTitle').textContent = 'Edit Gaji Master \u2014 ' + (emp.nama || '-');
+      document.getElementById('gbeNik').value = emp.nik || '-';
+      document.getElementById('gbeNama').value = emp.nama || '-';
+      document.getElementById('gbeBagian').value = emp.bagian || '-';
+      setGajiBulananEditMsg('', '');
+
+      document.getElementById('gajiBulananEditModal').classList.remove('hidden');
+
+      if (!gajiBulananMasterData && !gajiBulananMasterLoading) {
+        setGajiBulananEditMsg('warn', 'Memuat data master gaji dari sheet GJKaryBulanan...');
+        loadGajiBulananMaster(false, function () {
+          renderGajiBulananEditModal();
+        });
+      } else {
+        renderGajiBulananEditModal();
+      }
+    }
+
+    function renderGajiBulananEditModal() {
+      if (activeGajiBulananEditEmpIdx === null || !karyawanData || !karyawanData.rows[activeGajiBulananEditEmpIdx]) return;
+      const emp = karyawanData.rows[activeGajiBulananEditEmpIdx];
+      const sal = findGajiBulananMasterForEmployee(emp);
+
+      document.getElementById('gbeRowNumber').value = sal && sal.rowNumber ? String(sal.rowNumber) : '';
+      document.getElementById('gbeGajiPokok').value = formatRpDot(sal ? sal.gajiPokok : 0);
+      document.getElementById('gbeTunjProyek').value = formatRpDot(sal ? sal.tunjProyek : 0);
+      document.getElementById('gbeTunjTransport').value = formatRpDot(sal ? sal.tunjTransport : 0);
+      document.getElementById('gbeTunjPensiun').value = formatRpDot(sal ? sal.tunjPensiun : 0);
+      document.getElementById('gbeUangMakan').value = formatRpDot(sal ? sal.uangMakan : 0);
+      document.getElementById('gbeLembur').value = formatRpDot(sal ? sal.lembur : 0);
+      document.getElementById('gbeInsentiveProyek').value = formatRpDot(sal ? sal.insentiveProyek : 0);
+
+      document.getElementById('gbeKoperasi').value = formatRpDot(sal ? sal.koperasi : 0);
+      document.getElementById('gbeSumbangan').value = formatRpDot(sal ? sal.sumbangan : 0);
+      document.getElementById('gbeBpjsTk').value = formatRpDot(sal ? sal.bpjsTk : 0);
+      document.getElementById('gbeBpjsKes').value = formatRpDot(sal ? sal.bpjsKes : 0);
+      document.getElementById('gbeBonPinjam').value = formatRpDot(sal ? sal.bonPinjaman : 0);
+      document.getElementById('gbePotLain').value = formatRpDot(sal ? sal.potLain : 0);
+
+      updateGajiBulananEditSummary();
+
+      if (gajiBulananMasterError) {
+        setGajiBulananEditMsg('err', gajiBulananMasterError);
+      } else if (!sal) {
+        setGajiBulananEditMsg('warn', 'NIK "' + (emp.nik || '-') + '" belum ada di sheet GJKaryBulanan. Menyimpan form ini akan menambahkan baris baru otomatis.');
+      } else {
+        setGajiBulananEditMsg('', '');
+      }
+
+      setTimeout(function () {
+        const gpInp = document.getElementById('gbeGajiPokok');
+        if (gpInp) {
+          gpInp.focus();
+          gpInp.select();
+        }
+      }, 60);
+    }
+
+    function closeGajiBulananEditModal() {
+      const el = document.getElementById('gajiBulananEditModal');
+      if (el) el.classList.add('hidden');
+      activeGajiBulananEditEmpIdx = null;
+      setGajiBulananEditMsg('', '');
+    }
+
+    function submitGajiBulananEditForm(event) {
+      if (event && event.preventDefault) event.preventDefault();
+      if (activeGajiBulananEditEmpIdx === null || !karyawanData || !karyawanData.rows[activeGajiBulananEditEmpIdx]) return;
+      const emp = karyawanData.rows[activeGajiBulananEditEmpIdx];
+      const payload = {
+        rowNumber: document.getElementById('gbeRowNumber').value || null,
+        nik: emp.nik || '',
+        nama: emp.nama || '',
+        gajiPokok: parseRpInputDigits(document.getElementById('gbeGajiPokok').value),
+        tunjProyek: parseRpInputDigits(document.getElementById('gbeTunjProyek').value),
+        tunjTransport: parseRpInputDigits(document.getElementById('gbeTunjTransport').value),
+        tunjPensiun: parseRpInputDigits(document.getElementById('gbeTunjPensiun').value),
+        uangMakan: parseRpInputDigits(document.getElementById('gbeUangMakan').value),
+        lembur: parseRpInputDigits(document.getElementById('gbeLembur').value),
+        insentiveProyek: parseRpInputDigits(document.getElementById('gbeInsentiveProyek').value),
+        koperasi: parseRpInputDigits(document.getElementById('gbeKoperasi').value),
+        sumbangan: parseRpInputDigits(document.getElementById('gbeSumbangan').value),
+        bpjsTk: parseRpInputDigits(document.getElementById('gbeBpjsTk').value),
+        bpjsKes: parseRpInputDigits(document.getElementById('gbeBpjsKes').value),
+        bonPinjaman: parseRpInputDigits(document.getElementById('gbeBonPinjam').value),
+        potLain: parseRpInputDigits(document.getElementById('gbePotLain').value)
+      };
+
+      const saveBtn = document.getElementById('gbeSaveBtn');
+      if (saveBtn) saveBtn.disabled = true;
+      setGajiBulananEditMsg('warn', 'Menyimpan perubahan gaji master ke sheet GJKaryBulanan...');
+
+      const onSuccess = function (res) {
+        if (saveBtn) saveBtn.disabled = false;
+        if (!res || res.error) {
+          setGajiBulananEditMsg('err', (res && res.error) || 'Gagal menyimpan perubahan gaji bulanan.');
+          return;
+        }
+        if (res.data) {
+          gajiBulananMasterData = res.data;
+          gajiBulananMasterError = '';
+        }
+        renderGajiBulananGrid();
+        renderKoreksiBulananGrid();
+        renderLaporanGajiBulananTable();
+        closeGajiBulananEditModal();
+        showAppAlert({
+          type: 'success',
+          title: 'Gaji Master Bulanan Disimpan!',
+          text: res.message || 'Perubahan gaji master bulanan berhasil disimpan ke sheet GJKaryBulanan.'
+        });
+      };
+
+      const onFailure = function (err) {
+        if (saveBtn) saveBtn.disabled = false;
+        setGajiBulananEditMsg('err', 'Gagal menyimpan: ' + (err && err.message ? err.message : err));
+      };
+
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler(onSuccess)
+          .withFailureHandler(onFailure)
+          .updateGajiBulananMaster(payload);
+        return;
+      }
+
+      postKaryawanApi({ action: 'updateGajiBulananMaster', data: payload })
+        .then(onSuccess)
+        .catch(onFailure);
+    }
+
     /* ==================== KOREKSI GAJI BULANAN (Karyawan Bulanan) ==================== */
     function getActiveBulananPeriodInfo() {
       const now = new Date();
@@ -12982,7 +13772,6 @@
         return;
       }
       koreksiGajiBulananLoading = true;
-
       const onSuccess = function (res) {
         koreksiGajiBulananLoading = false;
         if (res && !res.error && res.byKey) {
@@ -13024,6 +13813,14 @@
         .catch(onFailure);
     }
 
+    function isActiveBulananEmployee(emp) {
+      if (!emp) return false;
+      const st = String(emp.status || '').toLowerCase();
+      if (st.indexOf('bulanan') === -1) return false;
+      if (st.indexOf('non') !== -1 || st.indexOf('tidak aktif') !== -1 || st.indexOf('resign') !== -1 || st.indexOf('keluar') !== -1) return false;
+      return true;
+    }
+
     function renderKoreksiBulananGrid() {
       const grid = document.getElementById('koreksiBulananGrid');
       if (!grid) return;
@@ -13039,7 +13836,7 @@
       const bulananRows = karyawanData.rows
         .map(function (row, idx) { return { row: row, idx: idx }; })
         .filter(function (item) {
-          return String(item.row.status || '').toLowerCase().indexOf('bulanan') !== -1;
+          return isActiveBulananEmployee(item.row);
         });
 
       const filtered = bulananRows.filter(function (item) {
@@ -13571,7 +14368,6 @@
             title: 'Mereset Koreksi...',
             text: 'Menghapus catatan koreksi dari sheet KoreksiGajiBulanan...'
           });
-
           const onSuccess = function (res) {
             if (!res || res.error) {
               appAlertLocked = false;
@@ -13661,6 +14457,9 @@
             modeSel.value = 'daily';
           }
         }
+        renderGajiBulananGrid();
+        if (activeGajiBulananViewEmpIdx !== null) renderGajiBulananViewModal();
+        if (activeGajiBulananEditEmpIdx !== null) renderGajiBulananEditModal();
         renderKoreksiBulananGrid();
         if (activeKoreksiBulananEmpIdx !== null) renderKoreksiGajiBulananModal();
         renderLaporanGajiBulananTable();
@@ -13670,6 +14469,9 @@
       const onFailure = function (err) {
         gajiBulananMasterLoading = false;
         gajiBulananMasterError = 'Gagal memuat sheet GJKaryBulanan: ' + (err && err.message ? err.message : err);
+        renderGajiBulananGrid();
+        if (activeGajiBulananViewEmpIdx !== null) renderGajiBulananViewModal();
+        if (activeGajiBulananEditEmpIdx !== null) renderGajiBulananEditModal();
         renderKoreksiBulananGrid();
         if (activeKoreksiBulananEmpIdx !== null) renderKoreksiGajiBulananModal();
         renderLaporanGajiBulananTable();
@@ -13775,34 +14577,24 @@
     }
 
     function buildComputedLaporanBulananRows() {
-      if (!gajiBulananMasterData || !Array.isArray(gajiBulananMasterData.rows)) {
+      if (!karyawanData || !Array.isArray(karyawanData.rows) || !gajiBulananMasterData) {
         return { items: [], bagianList: [], employeeCount: 0, totals: null };
       }
 
-      const karByNik = {};
-      const karByNama = {};
-      if (karyawanData && Array.isArray(karyawanData.rows)) {
-        karyawanData.rows.forEach(function (k) {
-          const nk = normalizeTextKey(k.nik);
-          const nm = normalizeTextKey(k.nama);
-          if (nk && !karByNik[nk]) karByNik[nk] = k;
-          if (nm && !karByNama[nm]) karByNama[nm] = k;
-        });
-      }
+      // Sumber utama daftar karyawan: sheet DataKaryawan (khusus karyawan Bulanan aktif)
+      const activeBulananEmployees = karyawanData.rows.filter(isActiveBulananEmployee);
 
       const makanMode = (document.getElementById('filterLaporanBulananMakanMode') && document.getElementById('filterLaporanBulananMakanMode').value) || 'auto';
       const makanHint = gajiBulananMasterData.uangMakanModeHint || 'auto';
       const bagianFilter = ((document.getElementById('filterLaporanBulananBagian') && document.getElementById('filterLaporanBulananBagian').value) || '').trim().toLowerCase();
       const sortMode = (document.getElementById('filterLaporanBulananSort') && document.getElementById('filterLaporanBulananSort').value) || 'default';
 
-      const enriched = gajiBulananMasterData.rows.map(function (sal) {
-        const nikKey = normalizeTextKey(sal.nik);
-        const namaKey = normalizeTextKey(sal.nama);
-        const karMatch = (nikKey && karByNik[nikKey]) || (namaKey && karByNama[namaKey]) || null;
+      const enriched = activeBulananEmployees.map(function (emp) {
         const empRef = {
-          nik: sal.nik || (karMatch ? karMatch.nik : ''),
-          nama: sal.nama || (karMatch ? karMatch.nama : '')
+          nik: String(emp.nik || '').trim(),
+          nama: String(emp.nama || '').trim()
         };
+        const sal = findGajiBulananMasterForEmployee(empRef) || {};
 
         // Ambil Jam Lembur & Hari Meal otomatis dari Rekap Absen Bulanan (DtAbsen)
         let jamLembur = 0;
@@ -13819,7 +14611,7 @@
           }
         }
 
-        const bagian = String(sal.bagian || (karMatch ? karMatch.bagian : '') || attBagian || '').trim();
+        const bagian = String(emp.bagian || sal.bagian || attBagian || '').trim();
         const savedKor = getSavedKoreksiGajiBulananForEmployee(empRef);
 
         if (savedKor) {
@@ -14020,9 +14812,9 @@
         return;
       }
 
-      if (gajiBulananMasterLoading || !gajiBulananMasterData) {
+      if (!karyawanData || !Array.isArray(karyawanData.rows) || gajiBulananMasterLoading || !gajiBulananMasterData) {
         lastRenderedLaporanBulananRows = [];
-        tbody.innerHTML = '<tr><td colspan="22" class="b-left b-right" style="text-align:center; padding:26px; color:#64748b; border-bottom:1px solid #000;">Memuat data master gaji bulanan (sheet GJKaryBulanan) &amp; absensi bulanan (DtAbsen)...</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="22" class="b-left b-right" style="text-align:center; padding:26px; color:#64748b; border-bottom:1px solid #000;">Memuat data karyawan (DataKaryawan), master gaji bulanan (GJKaryBulanan) &amp; absensi bulanan (DtAbsen)...</td></tr>';
         tfoot.innerHTML = '';
         return;
       }
@@ -14032,10 +14824,10 @@
 
       if (computed.employeeCount === 0) {
         lastRenderedLaporanBulananRows = [];
-        tbody.innerHTML = '<tr><td colspan="22" class="b-left b-right" style="text-align:center; padding:26px; color:#64748b; border-bottom:1px solid #000;">Tidak ada data karyawan pada sheet GJKaryBulanan yang sesuai filter.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="22" class="b-left b-right" style="text-align:center; padding:26px; color:#64748b; border-bottom:1px solid #000;">Tidak ada data karyawan bulanan aktif pada sheet DataKaryawan yang sesuai filter.</td></tr>';
         tfoot.innerHTML = '';
         if (cntEl) cntEl.textContent = 'Total: 0 karyawan bulanan';
-        if (srcEl) srcEl.textContent = 'Sumber: Sheet GJKaryBulanan + DtAbsen';
+        if (srcEl) srcEl.textContent = 'Sumber: DataKaryawan + GJKaryBulanan + DtAbsen';
         if (totEl) totEl.textContent = 'Gaji Bersih: Rp 0';
         return;
       }
@@ -14114,7 +14906,7 @@
 
       const absenStatus = bulananData ? ('DtAbsen ' + [bulanVal, tahunVal].filter(Boolean).join(' ')) : 'Memuat DtAbsen...';
       if (cntEl) cntEl.textContent = 'Total: ' + computed.employeeCount + ' karyawan bulanan';
-      if (srcEl) srcEl.textContent = 'Sumber: GJKaryBulanan + ' + absenStatus + ' (Lembur Rp dikosongkan sementara)';
+      if (srcEl) srcEl.textContent = 'Sumber: DataKaryawan + GJKaryBulanan + ' + absenStatus;
       if (totEl) totEl.textContent = 'Gaji Kotor: ' + formatRupiah(t.gajiKotor) + ' • Potongan: ' + formatRupiah(t.totPotongan) + ' • Gaji Bersih: ' + formatRupiah(t.gajiBersih);
     }
 
@@ -15164,6 +15956,8 @@
         if (modalId === 'gajiHarianSlipModal') closeGajiHarianSlipModal();
         if (modalId === 'gajiHarianEditModal') closeGajiHarianEditModal();
         if (modalId === 'gajiHarianViewModal') closeGajiHarianViewModal();
+        if (modalId === 'gajiBulananEditModal') closeGajiBulananEditModal();
+        if (modalId === 'gajiBulananViewModal') closeGajiBulananViewModal();
         if (modalId === 'koreksiGajiHarianModal') closeKoreksiGajiHarianModal();
         if (modalId === 'koreksiGajiBulananModal') closeKoreksiGajiBulananModal();
         if (modalId === 'driveFolderPickerModal') closeDriveFolderPickerModal();
@@ -15486,7 +16280,23 @@
       }
     }
 
+    function resolveAllowedMenusForClient(userObj) {
+      const base = (userObj && Array.isArray(userObj.allowedMenus)) ? userObj.allowedMenus.slice() : ['dashboard'];
+      const peng = String((userObj && userObj.pengaturan) || '').trim().toLowerCase();
+      const role = String((userObj && userObj.sebagai) || '').trim().toLowerCase();
+      if (peng === 'all' || peng === 'semua' || peng === 'semua menu' || peng === '*' || (!peng && role === 'admin')) {
+        return ALL_MENU_ITEMS.map(function (m) { return m.id; });
+      }
+      if ((peng.indexOf('gaji-direksi') !== -1 || peng.indexOf('gaji direktur') !== -1 || peng.indexOf('gaji direksi') !== -1) && base.indexOf('gaji-direksi') === -1) {
+        base.push('gaji-direksi');
+      }
+      return base;
+    }
+
     function completeLogin(user) {
+      if (user) {
+        user.allowedMenus = resolveAllowedMenusForClient(user);
+      }
       currentUser = user;
       try {
         sessionStorage.setItem('hris_logged_in_user', JSON.stringify(user));
@@ -15608,7 +16418,7 @@
       if (preset === 'all') {
         list = ALL_MENU_ITEMS.map(m => m.id);
       } else if (preset === 'hrd') {
-        list = ['dashboard', 'data-karyawan', 'absen-bulanan', 'absen-harian', 'edit-absen', 'gaji-bulanan', 'gaji-harian', 'gaji-harian-edit', 'laporan-bulanan', 'laporan-harian'];
+        list = ['dashboard', 'data-karyawan', 'absen-bulanan', 'absen-harian', 'edit-absen', 'gaji-bulanan', 'gaji-harian', 'gaji-harian-edit', 'gaji-direksi', 'laporan-bulanan', 'laporan-harian'];
       } else if (preset === 'user') {
         list = ['dashboard', 'absen-harian', 'absen-bulanan'];
       }
@@ -15625,13 +16435,20 @@
       const upd = document.getElementById('penggunaUpdatedAt');
       if (upd) upd.textContent = 'Terakhir diperbarui: ' + (data.updatedAt || '-');
 
+      if (Array.isArray(data.rows)) {
+        data.rows.forEach(function (row) {
+          row.allowedMenus = resolveAllowedMenusForClient(row);
+        });
+      }
+
       if (currentUser && Array.isArray(data.rows)) {
         const selfRow = data.rows.find(r => String(r.username || '').toLowerCase() === String(currentUser.username || '').toLowerCase());
         if (selfRow) {
           currentUser.nama = selfRow.nama;
           currentUser.sebagai = selfRow.sebagai;
           currentUser.foto = selfRow.foto;
-          currentUser.allowedMenus = selfRow.allowedMenus;
+          currentUser.pengaturan = selfRow.pengaturan;
+          currentUser.allowedMenus = resolveAllowedMenusForClient(selfRow);
           try { sessionStorage.setItem('hris_logged_in_user', JSON.stringify(currentUser)); } catch (e) { }
           applyUserPermissions();
         }
