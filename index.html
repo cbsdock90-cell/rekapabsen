@@ -200,6 +200,15 @@
           <span>Laporan Gaji Harian</span>
         </button>
 
+        <button class="nav-item" data-page="waktu-aktif-wa" onclick="navigateTo('waktu-aktif-wa')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+            stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10" />
+            <polyline points="12 6 12 12 16 14" />
+          </svg>
+          <span>Waktu Aktif Laporan WA</span>
+        </button>
+
         <div class="nav-divider"></div>
         <div class="nav-section-label">Sistem</div>
 
@@ -846,11 +855,10 @@
           <main class="lgb-scroll">
             <div class="lgb-paper">
               <div id="lgbKopSuratWrap" class="lgh-kop-wrap lgb-kop-wrap" style="display:none;"></div>
+              <div class="lgb-title-banner">
+                <span id="lgbCompanyName">PT.CITRA BAHARI SHIPYARD</span> - <span class="lgb-title-sub-inline">DAFTAR GAJI KARYAWAN</span>
+              </div>
               <div class="lgb-head-bar">
-                <div class="lgb-head-left">
-                  <div id="lgbCompanyName" class="lgb-title-company">PT. CITRA BAHARI SHIPYARD - TEGAL</div>
-                  <div class="lgb-title-sub">DAFTAR GAJI KARYAWAN</div>
-                </div>
                 <table class="lgb-meta-box">
                   <tr>
                     <td>Gaji Bulan</td>
@@ -1019,6 +1027,147 @@
             <div id="laporanHarianCounter">Total: 0 karyawan harian</div>
             <div id="laporanHarianSource">Sumber: -</div>
             <div id="laporanHarianTotalFooter">Grand Total: Rp 0</div>
+          </footer>
+        </section>
+
+        <!-- VIEW 2B-5: WAKTU AKTIF LAPORAN WA (Pengaturan Periode Akses WhatsApp Karyawan) -->
+        <section id="view-waktu-aktif-wa" class="page-view">
+          <section class="toolbar">
+            <div class="filters-left">
+              <span id="waConfigStatusPill" class="kh-drive-pill idle">Memuat status...</span>
+              <span id="waConfigLastSync" style="font-size:12px; color:var(--slate-500);">Sheet Konfigurasi: Aktif (Kode: Gaji)</span>
+            </div>
+            <div class="actions-right">
+              <a id="waOpenConfigSheetLink" class="kh-drive-link" href="https://docs.google.com/spreadsheets/d/1dOmMesSSuS8IeopA3ohjqRnc4X1dizPXbf8ihiGy6Xc/edit" target="_blank" rel="noopener">
+                &#x1F4C4; Buka Sheet Aktif &#x2197;
+              </a>
+              <button type="button" class="btn" onclick="loadWaGajiActiveConfig(true)" title="Muat ulang pengaturan dari Google Sheets">
+                &#x21bb; Refresh
+              </button>
+            </div>
+          </section>
+
+          <main class="wa-config-scroll">
+            <div class="wa-config-container">
+              <div id="waStatusHero" class="wa-status-hero is-off">
+                <div class="wa-status-hero-left">
+                  <div class="wa-status-icon" id="waStatusHeroIcon">&#x1F552;</div>
+                  <div>
+                    <div class="wa-status-kicker">STATUS LAYANAN CEK GAJI WHATSAPP</div>
+                    <h2 id="waStatusHeroTitle">Memuat Pengaturan...</h2>
+                    <p id="waStatusHeroDesc">Mengambil jadwal waktu aktif dari sheet Aktif...</p>
+                  </div>
+                </div>
+                <div class="wa-status-hero-right">
+                  <div class="wa-status-range-label">Periode Aktif Saat Ini</div>
+                  <div id="waStatusHeroRange" class="wa-status-range-val">-</div>
+                  <div id="waStatusHeroDays" class="wa-status-range-sub">-</div>
+                </div>
+              </div>
+
+              <div class="wa-config-grid">
+                <form id="waActiveConfigForm" class="wa-card" onsubmit="submitWaGajiActiveConfigForm(event)">
+                  <div class="wa-card-head">
+                    <div>
+                      <h3>&#x1F4C5; Pengaturan Waktu Aktif Akses WhatsApp</h3>
+                      <p>Tentukan rentang tanggal karyawan diperbolehkan mengecek laporan gaji melalui bot WhatsApp.</p>
+                    </div>
+                    <span class="wa-code-badge">Kode: Gaji</span>
+                  </div>
+
+                  <div id="waConfigFormMsg" class="ea-msg"></div>
+
+                  <label class="wa-toggle-row" for="waInputActive">
+                    <div>
+                      <div class="wa-toggle-title">Aktifkan Akses Laporan Gaji WhatsApp</div>
+                      <div class="wa-toggle-sub">Jika dinonaktifkan, karyawan tidak dapat mengakses info gaji meskipun berada di dalam rentang tanggal.</div>
+                    </div>
+                    <span class="wa-switch">
+                      <input id="waInputActive" type="checkbox" onchange="updateWaGajiFormPreview()" />
+                      <span class="wa-switch-slider"></span>
+                    </span>
+                  </label>
+
+                  <div class="wa-date-grid">
+                    <div class="wa-date-field">
+                      <label for="waInputStartDate">Dari Tanggal</label>
+                      <input id="waInputStartDate" type="date" required oninput="updateWaGajiFormPreview()" onchange="updateWaGajiFormPreview()" />
+                      <div id="waStartDatePretty" class="wa-date-pretty">Pilih tanggal mulai akses</div>
+                    </div>
+                    <div class="wa-date-field">
+                      <label for="waInputEndDate">Sampai Tanggal</label>
+                      <input id="waInputEndDate" type="date" required oninput="updateWaGajiFormPreview()" onchange="updateWaGajiFormPreview()" />
+                      <div id="waEndDatePretty" class="wa-date-pretty">Pilih tanggal berakhir akses</div>
+                    </div>
+                  </div>
+
+                  <div class="wa-preset-wrap">
+                    <span class="wa-preset-label">Pilih Cepat:</span>
+                    <div class="wa-preset-bar">
+                      <button type="button" class="wa-preset-btn" onclick="applyWaDatePreset('today')">Hari Ini (1 Hari)</button>
+                      <button type="button" class="wa-preset-btn" onclick="applyWaDatePreset('3days')">3 Hari</button>
+                      <button type="button" class="wa-preset-btn" onclick="applyWaDatePreset('7days')">7 Hari</button>
+                      <button type="button" class="wa-preset-btn" onclick="applyWaDatePreset('endofmonth')">S/d Akhir Bulan</button>
+                    </div>
+                  </div>
+
+                  <div id="waFormLiveSummary" class="wa-live-summary">
+                    Pilih <strong>Dari Tanggal</strong> dan <strong>Sampai Tanggal</strong> untuk melihat ringkasan jadwal akses.
+                  </div>
+
+                  <div class="wa-card-actions">
+                    <button type="button" class="btn" onclick="loadWaGajiActiveConfig(true)">Muat Ulang</button>
+                    <button type="submit" id="waSaveBtn" class="btn btn-primary">&#x1F4BE; Simpan Waktu Aktif WA</button>
+                  </div>
+                </form>
+
+                <div class="wa-side-stack">
+                  <div class="wa-card">
+                    <div class="wa-card-head">
+                      <div>
+                        <h3>&#x1F4CA; Data Laporan Siap Diakses WA</h3>
+                        <p>Periode dari sheet <strong>LaporanGajiWA</strong> yang sudah melalui koreksi &amp; disimpan.</p>
+                      </div>
+                      <button type="button" class="btn" style="height:30px; padding:0 10px; font-size:11.5px;" onclick="navigateTo('laporan-bulanan')">Buka Laporan</button>
+                    </div>
+                    <div id="waSyncedPeriodsBox" class="wa-periods-list">
+                      <div style="font-size:12.5px; color:var(--slate-500);">Memuat daftar periode tersinkron...</div>
+                    </div>
+                  </div>
+
+                  <div class="wa-card">
+                    <div class="wa-card-head">
+                      <div>
+                        <h3>&#x1F4AC; Format Pesan WhatsApp Karyawan</h3>
+                        <p>Karyawan cukup mengirim pesan ke nomor WhatsApp Admin dalam masa aktif.</p>
+                      </div>
+                    </div>
+                    <div class="wa-guide-list">
+                      <div class="wa-guide-item">
+                        <span class="wa-guide-lbl">Dengan No KTP</span>
+                        <code>gaji 3374020404910005/12/2026</code>
+                      </div>
+                      <div class="wa-guide-item">
+                        <span class="wa-guide-lbl">Dengan ID Karyawan</span>
+                        <code>gaji 8902ef2a/12/2026</code>
+                      </div>
+                      <div class="wa-guide-item">
+                        <span class="wa-guide-lbl">Dengan Nama Bulan</span>
+                        <code>gaji 3374020404910005/Desember/2026</code>
+                      </div>
+                    </div>
+                    <div class="wa-guide-note">
+                      Pengaturan ini tersimpan langsung ke sheet <strong>Aktif</strong> (Kode: <strong>Gaji</strong>) yang dibaca oleh fungsi <code>isFeatureActive('Gaji')</code> pada Bot WhatsApp Fonnte.
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </main>
+
+          <footer class="statusbar">
+            <div id="waStatusFooterLeft">Sheet Konfigurasi: Aktif (Kode: Gaji)</div>
+            <div id="waStatusFooterRight">Sumber Data WA: LaporanGajiWA</div>
           </footer>
         </section>
 
@@ -2434,10 +2583,10 @@
     </div>
   </div>
 
-  <!-- Modal Form Koreksi Gaji Karyawan Harian (Hanya Hari Kerja & Jam Lembur) -->
+  <!-- Modal Form Koreksi Gaji Karyawan Harian -->
   <div id="koreksiGajiHarianModal" class="modal-backdrop hidden"
     onclick="onKaryawanModalBackdrop(event, 'koreksiGajiHarianModal')">
-    <div class="modal-card" style="max-width: 840px;" role="dialog" aria-modal="true" aria-labelledby="khModalTitle">
+    <div class="modal-card koreksi-wide-modal" role="dialog" aria-modal="true" aria-labelledby="khModalTitle">
       <div class="modal-header">
         <div>
           <h2 id="khModalTitle">FORM KOREKSI GAJI HARIAN</h2>
@@ -2467,7 +2616,7 @@
   <!-- Modal Form Koreksi Gaji Karyawan Bulanan -->
   <div id="koreksiGajiBulananModal" class="modal-backdrop hidden"
     onclick="onKaryawanModalBackdrop(event, 'koreksiGajiBulananModal')">
-    <div class="modal-card" style="max-width: 880px;" role="dialog" aria-modal="true" aria-labelledby="kbModalTitle">
+    <div class="modal-card koreksi-wide-modal" role="dialog" aria-modal="true" aria-labelledby="kbModalTitle">
       <div class="modal-header">
         <div>
           <h2 id="kbModalTitle">FORM KOREKSI GAJI BULANAN</h2>

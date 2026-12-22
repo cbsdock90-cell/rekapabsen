@@ -1,5 +1,5 @@
 // Web App URL Google Apps Script (API JSON)
-const API_URL = 'https://script.google.com/macros/s/AKfycbwbye_BHlP6XdBIUIuthK4QuqdsQOiDFh4qRmkrxrY093eCFrwQYEehiOvgsg8rUlBN/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbyTq5kt-u5WeL7CBWhFjH97JmcZzTeJdIVl0EKPlxYQD4dtc7RjlMnqtKvjfvZfXJqS/exec';
 
 let currentData = null;
 let bulananData = null;
@@ -70,6 +70,7 @@ const ALL_MENU_ITEMS = [
   { id: 'koreksi-harian', label: 'Koreksi Gaji Harian' },
   { id: 'laporan-bulanan', label: 'Laporan Gaji Bulanan' },
   { id: 'laporan-harian', label: 'Laporan Gaji Harian' },
+  { id: 'waktu-aktif-wa', label: 'Waktu Aktif Laporan WA' },
   { id: 'pengguna', label: 'Pengguna' },
   { id: 'setting', label: 'Setting' }
 ];
@@ -133,6 +134,11 @@ const PAGE_META = {
   'laporan-harian': {
     title: 'LAPORAN GAJI HARIAN',
     desc: 'Rekap laporan dan cetak slip gaji harian / mingguan karyawan.',
+    ready: true
+  },
+  'waktu-aktif-wa': {
+    title: 'WAKTU AKTIF LAPORAN WA',
+    desc: 'Pengaturan rentang tanggal aktif bagi karyawan untuk mengecek laporan gaji bulanan via WhatsApp.',
     ready: true
   },
   'pengguna': {
@@ -218,7 +224,11 @@ function hasMenuAccess(pageId) {
 
 function applyUserPermissions() {
   if (!currentUser) return;
-  const allowed = Array.isArray(currentUser.allowedMenus) ? currentUser.allowedMenus : ['dashboard'];
+  const allowed = Array.isArray(currentUser.allowedMenus) ? currentUser.allowedMenus.slice() : ['dashboard'];
+  if (String(currentUser.sebagai || '').trim().toLowerCase() === 'admin' && allowed.indexOf('waktu-aktif-wa') === -1) {
+    allowed.push('waktu-aktif-wa');
+    currentUser.allowedMenus = allowed;
+  }
 
   const avatarEl = document.getElementById('sidebarUserAvatar');
   if (avatarEl) {
@@ -295,6 +305,7 @@ function navigateTo(pageId) {
   const viewKoreksiHarian = document.getElementById('view-koreksi-harian');
   const viewLaporanBulanan = document.getElementById('view-laporan-bulanan');
   const viewLaporanHarian = document.getElementById('view-laporan-harian');
+  const viewWaktuAktifWa = document.getElementById('view-waktu-aktif-wa');
   const viewEditAbsen = document.getElementById('view-edit-absen');
   const viewPengguna = document.getElementById('view-pengguna');
   const viewSetting = document.getElementById('view-setting');
@@ -309,6 +320,7 @@ function navigateTo(pageId) {
   viewKoreksiHarian.classList.toggle('active', activePageId === 'koreksi-harian');
   if (viewLaporanBulanan) viewLaporanBulanan.classList.toggle('active', activePageId === 'laporan-bulanan');
   viewLaporanHarian.classList.toggle('active', activePageId === 'laporan-harian');
+  if (viewWaktuAktifWa) viewWaktuAktifWa.classList.toggle('active', activePageId === 'waktu-aktif-wa');
   viewEditAbsen.classList.toggle('active', activePageId === 'edit-absen');
   viewPengguna.classList.toggle('active', activePageId === 'pengguna');
   viewSetting.classList.toggle('active', activePageId === 'setting');
@@ -324,6 +336,7 @@ function navigateTo(pageId) {
     && activePageId !== 'koreksi-harian'
     && activePageId !== 'laporan-bulanan'
     && activePageId !== 'laporan-harian'
+    && activePageId !== 'waktu-aktif-wa'
     && activePageId !== 'edit-absen'
     && activePageId !== 'pengguna'
     && activePageId !== 'setting'
@@ -462,6 +475,8 @@ function navigateTo(pageId) {
     } else {
       loadAndRenderLaporanGajiHarian(false);
     }
+  } else if (activePageId === 'waktu-aktif-wa') {
+    loadWaGajiActiveConfig(false);
   } else if (activePageId === 'edit-absen') {
     if (!karyawanData) {
       loadKaryawanData(false);
@@ -560,7 +575,7 @@ function renderDashboardModules() {
     'data-karyawan', 'gaji-bulanan', 'gaji-harian', 'gaji-direksi',
     'absen-bulanan', 'absen-harian', 'edit-absen',
     'koreksi-bulanan', 'koreksi-harian',
-    'laporan-bulanan', 'laporan-harian',
+    'laporan-bulanan', 'laporan-harian', 'waktu-aktif-wa',
     'pengguna', 'setting'
   ].filter(id => !currentUser || hasMenuAccess(id));
   grid.innerHTML = order.map(id => {
@@ -1627,6 +1642,157 @@ function computeEmployeeAttendanceStats(row, dataset) {
     liburHari: liburHari,
     dailyDetails: dailyDetails
   };
+}
+
+function formatDurasiMenitIndo(totalMenit) {
+  const m = Math.max(0, Math.round(Number(totalMenit) || 0));
+  const jam = Math.floor(m / 60);
+  const sisa = m % 60;
+  if (jam > 0 && sisa > 0) return jam + ' Jam ' + sisa + ' Menit';
+  if (jam > 0) return jam + ' Jam';
+  return sisa + ' Menit';
+}
+
+function readKoreksiTerlambatMenitInputs(prefix) {
+  const jamEl = document.getElementById(prefix + 'EditTerlambatJam');
+  const mntEl = document.getElementById(prefix + 'EditTerlambatMenit');
+  const jam = jamEl ? Math.max(0, parseFloat(String(jamEl.value).replace(',', '.')) || 0) : 0;
+  const mnt = mntEl ? Math.max(0, parseFloat(String(mntEl.value).replace(',', '.')) || 0) : 0;
+  return Math.round((jam * 60) + mnt);
+}
+
+function updateKoreksiTerlambatPreview(prefix) {
+  const totalMenit = readKoreksiTerlambatMenitInputs(prefix);
+  const previewEl = document.getElementById(prefix + 'TerlambatTotalPreview');
+  if (previewEl) {
+    previewEl.textContent = formatDurasiMenitIndo(totalMenit) + ' (' + formatNumIndo(totalMenit) + ' mnt)';
+  }
+}
+
+function getKoreksiAttCacheKey(scope) {
+  return 'hris_koreksi_att_' + (scope || 'bulanan') + '_v2';
+}
+
+function readKoreksiAttCache(scope) {
+  try {
+    const raw = localStorage.getItem(getKoreksiAttCacheKey(scope));
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') return parsed;
+    }
+  } catch (e) { }
+  return {};
+}
+
+function saveKoreksiAttCacheEntry(scope, key, vals) {
+  if (!key) return;
+  try {
+    const cache = readKoreksiAttCache(scope);
+    cache[key] = {
+      izinKoreksi: Math.max(0, Number(vals.izinKoreksi) || 0),
+      sakitKoreksi: Math.max(0, Number(vals.sakitKoreksi) || 0),
+      alpaKoreksi: Math.max(0, Number(vals.alpaKoreksi) || 0),
+      terlambatKoreksi: Math.max(0, Math.round(Number(vals.terlambatKoreksi) || 0))
+    };
+    localStorage.setItem(getKoreksiAttCacheKey(scope), JSON.stringify(cache));
+  } catch (e) { }
+}
+
+function deleteKoreksiAttCacheEntry(scope, key) {
+  if (!key) return;
+  try {
+    const cache = readKoreksiAttCache(scope);
+    if (Object.prototype.hasOwnProperty.call(cache, key)) {
+      delete cache[key];
+      localStorage.setItem(getKoreksiAttCacheKey(scope), JSON.stringify(cache));
+    }
+  } catch (e) { }
+}
+
+function resolveKoreksiAttendanceValues(scope, key, savedKor, stats) {
+  const s = stats && typeof stats === 'object' ? stats : {};
+  const izinAsli = Number(s.izinHari) || 0;
+  const sakitAsli = Number(s.sakitHari) || 0;
+  const alpaAsli = Number(s.alphaHari) || 0;
+  const terlambatAsli = Math.max(0, Math.round(Number(s.telatMenit) || 0));
+  const localMap = key ? readKoreksiAttCache(scope) : {};
+  const localItem = (key && localMap && localMap[key]) ? localMap[key] : null;
+  const hasSaved = !!(savedKor && typeof savedKor === 'object');
+
+  const pick = function (field, fallbackVal) {
+    if (hasSaved && savedKor[field] !== null && savedKor[field] !== undefined && savedKor[field] !== '') {
+      const n = Number(savedKor[field]);
+      if (Number.isFinite(n) && n >= 0) return n;
+    }
+    if (localItem && localItem[field] !== null && localItem[field] !== undefined && localItem[field] !== '') {
+      const n = Number(localItem[field]);
+      if (Number.isFinite(n) && n >= 0) return n;
+    }
+    return fallbackVal;
+  };
+
+  const terlambatInit = Math.round(pick('terlambatKoreksi', terlambatAsli));
+  return {
+    izinAsli: izinAsli,
+    sakitAsli: sakitAsli,
+    alpaAsli: alpaAsli,
+    terlambatAsli: terlambatAsli,
+    izinInit: pick('izinKoreksi', izinAsli),
+    sakitInit: pick('sakitKoreksi', sakitAsli),
+    alpaInit: pick('alpaKoreksi', alpaAsli),
+    terlambatInit: terlambatInit,
+    terlambatJamInit: Math.floor(terlambatInit / 60),
+    terlambatMenitInit: terlambatInit % 60
+  };
+}
+
+function buildKoreksiAttendanceInputCardsHtml(prefix, stats, attVals) {
+  const s = stats && typeof stats === 'object' ? stats : {};
+  const a = attVals || {};
+  const cutiHari = Number(s.cutiHari) || 0;
+  const telatAsliMenit = Math.max(0, Math.round(Number(a.terlambatAsli) || 0));
+  const telatInitMenit = Math.max(0, Math.round(Number(a.terlambatInit) || 0));
+  const telatJamInit = Math.floor(telatInitMenit / 60);
+  const telatSisaMenitInit = telatInitMenit % 60;
+  const izinMetaRight = cutiHari > 0
+    ? ('Cuti: <strong>' + escapeHtml(formatNumIndo(cutiHari)) + ' Hari</strong> (DtAbsen)')
+    : 'Sumber: <strong>DtAbsen</strong>';
+
+  return ''
+    + '    <div class="kh-input-card att-izin">'
+    + '      <label for="' + prefix + 'EditIzin"><span>Jumlah Izin</span><span style="font-size:11px; color:#2563eb;">Dapat Dikoreksi</span></label>'
+    + '      <div class="kh-input-row">'
+    + '        <input id="' + prefix + 'EditIzin" type="number" step="any" min="0" required value="' + escapeHtml(String(a.izinInit)) + '" />'
+    + '        <span class="kh-input-unit">Hari</span>'
+    + '      </div>'
+    + '      <div class="kh-input-meta"><span>Asli: <strong>' + escapeHtml(formatNumIndo(a.izinAsli)) + ' Hari</strong></span><span>' + izinMetaRight + '</span></div>'
+    + '    </div>'
+    + '    <div class="kh-input-card att-sakit">'
+    + '      <label for="' + prefix + 'EditSakit"><span>Jumlah Sakit</span><span style="font-size:11px; color:#2563eb;">Dapat Dikoreksi</span></label>'
+    + '      <div class="kh-input-row">'
+    + '        <input id="' + prefix + 'EditSakit" type="number" step="any" min="0" required value="' + escapeHtml(String(a.sakitInit)) + '" />'
+    + '        <span class="kh-input-unit">Hari</span>'
+    + '      </div>'
+    + '      <div class="kh-input-meta"><span>Asli: <strong>' + escapeHtml(formatNumIndo(a.sakitAsli)) + ' Hari</strong></span><span>Sumber: <strong>DtAbsen</strong></span></div>'
+    + '    </div>'
+    + '    <div class="kh-input-card att-alpha">'
+    + '      <label for="' + prefix + 'EditAlpa"><span>Jumlah Alpa</span><span style="font-size:11px; color:#2563eb;">Dapat Dikoreksi</span></label>'
+    + '      <div class="kh-input-row">'
+    + '        <input id="' + prefix + 'EditAlpa" type="number" step="any" min="0" required value="' + escapeHtml(String(a.alpaInit)) + '" />'
+    + '        <span class="kh-input-unit">Hari</span>'
+    + '      </div>'
+    + '      <div class="kh-input-meta"><span>Asli: <strong>' + escapeHtml(formatNumIndo(a.alpaAsli)) + ' Hari</strong></span><span>Sumber: <strong>DtAbsen</strong></span></div>'
+    + '    </div>'
+    + '    <div class="kh-input-card att-telat">'
+    + '      <label for="' + prefix + 'EditTerlambatJam"><span>Jumlah Terlambat</span><span style="font-size:11px; color:#2563eb;">Dapat Dikoreksi</span></label>'
+    + '      <div class="kh-input-row kh-input-row-split">'
+    + '        <input id="' + prefix + 'EditTerlambatJam" type="number" step="1" min="0" required value="' + escapeHtml(String(telatJamInit)) + '" oninput="updateKoreksiTerlambatPreview(\'' + prefix + '\')" onchange="updateKoreksiTerlambatPreview(\'' + prefix + '\')" />'
+    + '        <span class="kh-input-unit">Jam</span>'
+    + '        <input id="' + prefix + 'EditTerlambatMenit" type="number" step="1" min="0" required value="' + escapeHtml(String(telatSisaMenitInit)) + '" oninput="updateKoreksiTerlambatPreview(\'' + prefix + '\')" onchange="updateKoreksiTerlambatPreview(\'' + prefix + '\')" />'
+    + '        <span class="kh-input-unit">Menit</span>'
+    + '      </div>'
+    + '      <div class="kh-input-meta"><span>Asli: <strong>' + escapeHtml(formatDurasiMenitIndo(telatAsliMenit)) + '</strong> (' + escapeHtml(formatNumIndo(telatAsliMenit)) + ' mnt)</span><span>Total: <strong id="' + prefix + 'TerlambatTotalPreview">' + escapeHtml(formatDurasiMenitIndo(telatInitMenit)) + ' (' + escapeHtml(formatNumIndo(telatInitMenit)) + ' mnt)</strong></span></div>'
+    + '    </div>';
 }
 
 function renderEmployeeModal(origIdx, sourceKey) {
@@ -2783,13 +2949,15 @@ function renderGajiHarianSlipModal() {
       + '</div>';
   }
 
+  const slipKey = buildKoreksiKey(emp.nik, getActivePeriodInfo());
+  const slipAtt = resolveKoreksiAttendanceValues('harian', slipKey, savedKoreksi, stats);
   const statCards = [
     { cls: 'hadir', label: 'Jumlah Hari Kerja', val: formatNumIndo(jumlahHariKerja) + ' Hari', sub: hariKerjaSub },
     { cls: 'lembur', label: 'Jumlah Jam Lembur', val: formatNumIndo(jumlahJamLembur) + ' Jam', sub: lemburSub },
-    { cls: 'izin', label: 'Jumlah Izin', val: stats.izinHari + ' Hari', sub: stats.cutiHari > 0 ? ('Cuti: ' + stats.cutiHari + ' Hari') : 'Tidak masuk izin' },
-    { cls: 'sakit', label: 'Jumlah Sakit', val: stats.sakitHari + ' Hari', sub: 'Keterangan sakit' },
-    { cls: 'alpha', label: 'Jumlah Alpa', val: stats.alphaHari + ' Hari', sub: 'Tanpa keterangan' },
-    { cls: 'telat', label: 'Jumlah Terlambat', val: stats.telatKali + ' Kali', sub: 'Total ' + formatNumIndo(stats.telatMenit) + ' menit' }
+    { cls: 'izin', label: 'Jumlah Izin', val: formatNumIndo(slipAtt.izinInit) + ' Hari', sub: slipAtt.izinInit !== slipAtt.izinAsli ? ('Koreksi (Asli: ' + formatNumIndo(slipAtt.izinAsli) + ' Hari)') : (stats.cutiHari > 0 ? ('Cuti: ' + stats.cutiHari + ' Hari') : 'Tidak masuk izin') },
+    { cls: 'sakit', label: 'Jumlah Sakit', val: formatNumIndo(slipAtt.sakitInit) + ' Hari', sub: slipAtt.sakitInit !== slipAtt.sakitAsli ? ('Koreksi (Asli: ' + formatNumIndo(slipAtt.sakitAsli) + ' Hari)') : 'Keterangan sakit' },
+    { cls: 'alpha', label: 'Jumlah Alpa', val: formatNumIndo(slipAtt.alpaInit) + ' Hari', sub: slipAtt.alpaInit !== slipAtt.alpaAsli ? ('Koreksi (Asli: ' + formatNumIndo(slipAtt.alpaAsli) + ' Hari)') : 'Tanpa keterangan' },
+    { cls: 'telat', label: 'Jumlah Terlambat', val: formatDurasiMenitIndo(slipAtt.terlambatInit), sub: slipAtt.terlambatInit !== slipAtt.terlambatAsli ? ('Koreksi (Asli: ' + formatDurasiMenitIndo(slipAtt.terlambatAsli) + ')') : ('Total ' + formatNumIndo(slipAtt.terlambatInit) + ' menit') }
   ];
 
   const bodyHtml = ''
@@ -2878,10 +3046,10 @@ function renderGajiHarianSlipModal() {
     + '    <span>= <strong>' + escapeHtml(formatRupiah(totalGajiDiterima)) + '</strong></span>'
     + '  </div>'
     + '  <div class="gaji-slip-notes">'
-    + '    <div class="gaji-note-chip"><span>Izin</span><strong>' + stats.izinHari + ' Hari</strong></div>'
-    + '    <div class="gaji-note-chip"><span>Sakit</span><strong>' + stats.sakitHari + ' Hari</strong></div>'
-    + '    <div class="gaji-note-chip"><span>Alpa</span><strong>' + stats.alphaHari + ' Hari</strong></div>'
-    + '    <div class="gaji-note-chip"><span>Terlambat</span><strong>' + stats.telatKali + 'x (' + escapeHtml(formatNumIndo(stats.telatMenit)) + ' mnt)</strong></div>'
+    + '    <div class="gaji-note-chip"><span>Izin</span><strong>' + escapeHtml(formatNumIndo(slipAtt.izinInit)) + ' Hari</strong></div>'
+    + '    <div class="gaji-note-chip"><span>Sakit</span><strong>' + escapeHtml(formatNumIndo(slipAtt.sakitInit)) + ' Hari</strong></div>'
+    + '    <div class="gaji-note-chip"><span>Alpa</span><strong>' + escapeHtml(formatNumIndo(slipAtt.alpaInit)) + ' Hari</strong></div>'
+    + '    <div class="gaji-note-chip"><span>Terlambat</span><strong>' + escapeHtml(formatDurasiMenitIndo(slipAtt.terlambatInit)) + ' (' + escapeHtml(formatNumIndo(slipAtt.terlambatInit)) + ' mnt)</strong></div>'
     + '  </div>'
     + '</div>';
 
@@ -3107,6 +3275,8 @@ function renderKoreksiGajiHarianModal() {
   const tarifLemburPerJam = salaryRow ? (Number(salaryRow.lemburPerJam) || 0) : 0;
   const hariAsli = stats.hariKerjaBayar;
   const lemburAsli = stats.totalLemburJam;
+  const khKey = buildKoreksiKey(emp.nik, period);
+  const khAtt = resolveKoreksiAttendanceValues('harian', khKey, savedKoreksi, stats);
   const hariInit = savedKoreksi ? (Number(savedKoreksi.hariKoreksi) || 0) : hariAsli;
   const lemburInit = savedKoreksi ? (Number(savedKoreksi.lemburKoreksi) || 0) : lemburAsli;
   const masukFeeInit = savedKoreksi ? (Number(savedKoreksi.masukFee) || 0) : 0;
@@ -3120,9 +3290,13 @@ function renderKoreksiGajiHarianModal() {
   activeKoreksiCtx = {
     emp: emp,
     period: period,
-    key: buildKoreksiKey(emp.nik, period),
+    key: khKey,
     hariAsli: hariAsli,
     lemburAsli: lemburAsli,
+    izinAsli: khAtt.izinAsli,
+    sakitAsli: khAtt.sakitAsli,
+    alpaAsli: khAtt.alpaAsli,
+    terlambatAsli: khAtt.terlambatAsli,
     tarifGajiPokok: tarifGajiPokok,
     tarifLemburPerJam: tarifLemburPerJam,
     totalAsli: (hariAsli * tarifGajiPokok) + (lemburAsli * tarifLemburPerJam),
@@ -3166,83 +3340,110 @@ function renderKoreksiGajiHarianModal() {
     + '</div>'
     + noticesHtml
     + '<div id="khFormStatusMsg" class="ea-msg"></div>'
-    + '<div class="kh-edit-box">'
-    + '  <div class="kh-edit-header">'
-    + '    <span class="kh-edit-title">&#x270E; Input Koreksi Gaji Harian</span>'
-    + '    <span class="kh-edit-lock-note">Koreksi Hari Kerja, Jam Lembur, Pemasukan &amp; Potongan</span>'
-    + '  </div>'
-    + '  <div class="kh-edit-grid">'
-    + '    <div class="kh-input-card">'
-    + '      <label for="khEditHariKerja"><span>Jumlah Hari Kerja</span><span style="font-size:11px; color:#2563eb;">Dapat Dikoreksi</span></label>'
-    + '      <div class="kh-input-row">'
-    + '        <input id="khEditHariKerja" type="number" step="any" min="0" required value="' + escapeHtml(String(hariInit)) + '" oninput="recalcKoreksiGajiPreview()" />'
-    + '        <span class="kh-input-unit">Hari</span>'
+    + '<div class="koreksi-wide-layout">'
+    + '  <div class="koreksi-col-left">'
+    + '    <div class="kh-edit-box">'
+    + '      <div class="kh-edit-header">'
+    + '        <span class="kh-edit-title">&#x270E; Input Koreksi Gaji Harian</span>'
+    + '        <span class="kh-edit-lock-note">Hari Kerja, Lembur, Izin, Sakit, Alpa &amp; Terlambat</span>'
     + '      </div>'
-    + '      <div class="kh-input-meta"><span>Asli: <strong>' + escapeHtml(formatNumIndo(hariAsli)) + ' Hari</strong></span><span>Tarif: <strong>' + escapeHtml(formatRupiah(tarifGajiPokok)) + ' / hari</strong></span></div>'
-    + '    </div>'
-    + '    <div class="kh-input-card">'
-    + '      <label for="khEditJamLembur"><span>Jumlah Jam Lembur</span><span style="font-size:11px; color:#2563eb;">Dapat Dikoreksi</span></label>'
-    + '      <div class="kh-input-row">'
-    + '        <input id="khEditJamLembur" type="number" step="any" min="0" required value="' + escapeHtml(String(lemburInit)) + '" oninput="recalcKoreksiGajiPreview()" />'
-    + '        <span class="kh-input-unit">Jam</span>'
+    + '      <div class="kh-edit-grid">'
+    + '        <div class="kh-input-card">'
+    + '          <label for="khEditHariKerja"><span>Jumlah Hari Kerja</span><span style="font-size:11px; color:#2563eb;">Dapat Dikoreksi</span></label>'
+    + '          <div class="kh-input-row">'
+    + '            <input id="khEditHariKerja" type="number" step="any" min="0" required value="' + escapeHtml(String(hariInit)) + '" oninput="recalcKoreksiGajiPreview()" />'
+    + '            <span class="kh-input-unit">Hari</span>'
+    + '          </div>'
+    + '          <div class="kh-input-meta"><span>Asli: <strong>' + escapeHtml(formatNumIndo(hariAsli)) + ' Hari</strong></span><span>Tarif: <strong>' + escapeHtml(formatRupiah(tarifGajiPokok)) + ' / hari</strong></span></div>'
+    + '        </div>'
+    + '        <div class="kh-input-card">'
+    + '          <label for="khEditJamLembur"><span>Jumlah Jam Lembur</span><span style="font-size:11px; color:#2563eb;">Dapat Dikoreksi</span></label>'
+    + '          <div class="kh-input-row">'
+    + '            <input id="khEditJamLembur" type="number" step="any" min="0" required value="' + escapeHtml(String(lemburInit)) + '" oninput="recalcKoreksiGajiPreview()" />'
+    + '            <span class="kh-input-unit">Jam</span>'
+    + '          </div>'
+    + '          <div class="kh-input-meta"><span>Asli: <strong>' + escapeHtml(formatNumIndo(lemburAsli)) + ' Jam</strong></span><span>Tarif: <strong>' + escapeHtml(formatRupiah(tarifLemburPerJam)) + ' / jam</strong></span></div>'
+    + '        </div>'
+    + buildKoreksiAttendanceInputCardsHtml('kh', stats, khAtt)
     + '      </div>'
-    + '      <div class="kh-input-meta"><span>Asli: <strong>' + escapeHtml(formatNumIndo(lemburAsli)) + ' Jam</strong></span><span>Tarif: <strong>' + escapeHtml(formatRupiah(tarifLemburPerJam)) + ' / jam</strong></span></div>'
+    + '      <div class="kh-edit-readonly-note">&#x1F512; <strong>Data Asli DtAbsen Aman:</strong> Nilai koreksi hanya diterapkan pada Lembar &amp; Spreadsheet Laporan Gaji Harian, tidak mengubah data asli di database <strong>DtAbsen</strong>.</div>'
+    + '    </div>'
+    + '    <div class="kb-info-box">'
+    + '      <div class="kb-info-head">'
+    + '        <span class="kb-info-title">&#x2139; Keterangan Komponen Gaji</span>'
+    + '        <span id="khInfoSubtotalGaji" class="kb-info-sub-badge">Subtotal Pokok + Lembur: Rp 0</span>'
+    + '      </div>'
+    + '      <div class="kb-info-grid kh-info-grid-4">'
+    + '        <div class="kb-info-item"><span class="kb-info-label">Tarif Gaji Pokok / Hari</span><span class="kb-info-val">' + escapeHtml(formatRupiah(tarifGajiPokok)) + '</span><span class="kb-info-sub-note">Sheet: GJKaryHarian</span></div>'
+    + '        <div class="kb-info-item"><span class="kb-info-label">Subtotal Gaji Pokok</span><span id="khInfoSubHari" class="kb-info-val">Rp 0</span><span id="khInfoSubHariNote" class="kb-info-sub-note">-</span></div>'
+    + '        <div class="kb-info-item"><span class="kb-info-label">Tarif Lembur / Jam</span><span class="kb-info-val">' + escapeHtml(formatRupiah(tarifLemburPerJam)) + '</span><span class="kb-info-sub-note">Sheet: GJKaryHarian</span></div>'
+    + '        <div class="kb-info-item"><span class="kb-info-label">Subtotal Upah Lembur</span><span id="khInfoSubLembur" class="kb-info-val">Rp 0</span><span id="khInfoSubLemburNote" class="kb-info-sub-note">-</span></div>'
+    + '      </div>'
     + '    </div>'
     + '  </div>'
-    + '</div>'
-    + '<div class="kh-adj-grid">'
-    + '  <div class="kh-adj-card masuk">'
-    + '    <div class="kh-adj-head">'
-    + '      <span class="kh-adj-title">&#x2795; Pemasukan</span>'
-    + '      <span class="kh-adj-badge">Menambah Gaji (+)</span>'
+    + '  <div class="koreksi-col-right">'
+    + '    <div class="kh-adj-grid">'
+    + '      <div class="kh-adj-card masuk">'
+    + '        <div class="kh-adj-head">'
+    + '          <span class="kh-adj-title">&#x2795; Pemasukan</span>'
+    + '          <span class="kh-adj-badge">Menambah Gaji (+)</span>'
+    + '        </div>'
+    + '        <div class="kh-adj-row">'
+    + '          <label for="khMasukFee">1. Fee Pekerjaan</label>'
+    + '          <div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="khMasukFee" type="number" step="any" min="0" value="' + escapeHtml(String(masukFeeInit)) + '" oninput="recalcKoreksiGajiPreview()" /></div>'
+    + '        </div>'
+    + '        <div class="kh-adj-row">'
+    + '          <label for="khMasukBonus">2. Bonus</label>'
+    + '          <div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="khMasukBonus" type="number" step="any" min="0" value="' + escapeHtml(String(masukBonusInit)) + '" oninput="recalcKoreksiGajiPreview()" /></div>'
+    + '        </div>'
+    + '        <div class="kh-adj-row">'
+    + '          <label for="khMasukLainnya">3. Lainnya</label>'
+    + '          <div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="khMasukLainnya" type="number" step="any" min="0" value="' + escapeHtml(String(masukLainnyaInit)) + '" oninput="recalcKoreksiGajiPreview()" /></div>'
+    + '        </div>'
+    + '        <div class="kh-adj-total"><span>Total Pemasukan</span><span id="khSubTotalPemasukan">+Rp 0</span></div>'
+    + '      </div>'
+    + '      <div class="kh-adj-card potongan">'
+    + '        <div class="kh-adj-head">'
+    + '          <span class="kh-adj-title">&#x2796; Potongan</span>'
+    + '          <span class="kh-adj-badge">Mengurangi Gaji (-)</span>'
+    + '        </div>'
+    + '        <div class="kh-adj-row">'
+    + '          <label for="khPotBonPinjam">1. Bon Pinjam</label>'
+    + '          <div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="khPotBonPinjam" type="number" step="any" min="0" value="' + escapeHtml(String(potBonPinjamInit)) + '" oninput="recalcKoreksiGajiPreview()" /></div>'
+    + '        </div>'
+    + '        <div class="kh-adj-row">'
+    + '          <label for="khPotDenda">2. Denda Terlambat Dll</label>'
+    + '          <div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="khPotDenda" type="number" step="any" min="0" value="' + escapeHtml(String(potDendaInit)) + '" oninput="recalcKoreksiGajiPreview()" /></div>'
+    + '        </div>'
+    + '        <div class="kh-adj-row">'
+    + '          <label for="khPotSumbangan">3. Sumbangan</label>'
+    + '          <div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="khPotSumbangan" type="number" step="any" min="0" value="' + escapeHtml(String(potSumbanganInit)) + '" oninput="recalcKoreksiGajiPreview()" /></div>'
+    + '        </div>'
+    + '        <div class="kh-adj-row">'
+    + '          <label for="khPotLainnya">4. Lainnya</label>'
+    + '          <div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="khPotLainnya" type="number" step="any" min="0" value="' + escapeHtml(String(potLainnyaInit)) + '" oninput="recalcKoreksiGajiPreview()" /></div>'
+    + '        </div>'
+    + '        <div class="kh-adj-total"><span>Total Potongan</span><span id="khSubTotalPotongan">-Rp 0</span></div>'
+    + '      </div>'
     + '    </div>'
-    + '    <div class="kh-adj-row">'
-    + '      <label for="khMasukFee">1. Fee Pekerjaan</label>'
-    + '      <div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="khMasukFee" type="number" step="any" min="0" value="' + escapeHtml(String(masukFeeInit)) + '" oninput="recalcKoreksiGajiPreview()" /></div>'
+    + '    <div class="gaji-slip-table-wrap">'
+    + '      <table class="gaji-slip-table">'
+    + '        <thead><tr><th>Ringkasan Perbandingan</th><th class="num">Data Asli</th><th class="num">Setelah Koreksi</th></tr></thead>'
+    + '        <tbody>'
+    + '          <tr><td><strong>Gaji Pokok + Lembur</strong></td><td class="num">' + escapeHtml(formatRupiah(activeKoreksiCtx.totalAsli)) + '</td><td class="num"><strong id="khTableGajiTetap">Rp 0</strong></td></tr>'
+    + '          <tr><td><strong style="color:#065f46;">Pemasukan Tambahan (+)</strong></td><td class="num">Rp 0</td><td class="num" style="color:#047857;"><strong id="khTablePemasukan">+Rp 0</strong></td></tr>'
+    + '          <tr><td><strong style="color:#b91c1c;">Total Potongan (-)</strong></td><td class="num" style="color:#b91c1c;">-Rp 0</td><td class="num" style="color:#b91c1c;"><strong id="khTablePotongan">-Rp 0</strong></td></tr>'
+    + '        </tbody>'
+    + '        <tfoot>'
+    + '          <tr>'
+    + '            <td>TOTAL GAJI SETELAH KOREKSI</td>'
+    + '            <td class="num">' + escapeHtml(formatRupiah(activeKoreksiCtx.totalAsli)) + '</td>'
+    + '            <td id="khPreviewGrandTotal" class="num">Rp 0</td>'
+    + '          </tr>'
+    + '        </tfoot>'
+    + '      </table>'
     + '    </div>'
-    + '    <div class="kh-adj-row">'
-    + '      <label for="khMasukBonus">2. Bonus</label>'
-    + '      <div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="khMasukBonus" type="number" step="any" min="0" value="' + escapeHtml(String(masukBonusInit)) + '" oninput="recalcKoreksiGajiPreview()" /></div>'
-    + '    </div>'
-    + '    <div class="kh-adj-row">'
-    + '      <label for="khMasukLainnya">3. Lainnya</label>'
-    + '      <div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="khMasukLainnya" type="number" step="any" min="0" value="' + escapeHtml(String(masukLainnyaInit)) + '" oninput="recalcKoreksiGajiPreview()" /></div>'
-    + '    </div>'
-    + '    <div class="kh-adj-total"><span>Total Pemasukan</span><span id="khSubTotalPemasukan">+Rp 0</span></div>'
     + '  </div>'
-    + '  <div class="kh-adj-card potongan">'
-    + '    <div class="kh-adj-head">'
-    + '      <span class="kh-adj-title">&#x2796; Potongan</span>'
-    + '      <span class="kh-adj-badge">Mengurangi Gaji (-)</span>'
-    + '    </div>'
-    + '    <div class="kh-adj-row">'
-    + '      <label for="khPotBonPinjam">1. Bon Pinjam</label>'
-    + '      <div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="khPotBonPinjam" type="number" step="any" min="0" value="' + escapeHtml(String(potBonPinjamInit)) + '" oninput="recalcKoreksiGajiPreview()" /></div>'
-    + '    </div>'
-    + '    <div class="kh-adj-row">'
-    + '      <label for="khPotDenda">2. Denda Terlambat Dll</label>'
-    + '      <div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="khPotDenda" type="number" step="any" min="0" value="' + escapeHtml(String(potDendaInit)) + '" oninput="recalcKoreksiGajiPreview()" /></div>'
-    + '    </div>'
-    + '    <div class="kh-adj-row">'
-    + '      <label for="khPotSumbangan">3. Sumbangan</label>'
-    + '      <div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="khPotSumbangan" type="number" step="any" min="0" value="' + escapeHtml(String(potSumbanganInit)) + '" oninput="recalcKoreksiGajiPreview()" /></div>'
-    + '    </div>'
-    + '    <div class="kh-adj-row">'
-    + '      <label for="khPotLainnya">4. Lainnya</label>'
-    + '      <div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="khPotLainnya" type="number" step="any" min="0" value="' + escapeHtml(String(potLainnyaInit)) + '" oninput="recalcKoreksiGajiPreview()" /></div>'
-    + '    </div>'
-    + '    <div class="kh-adj-total"><span>Total Potongan</span><span id="khSubTotalPotongan">-Rp 0</span></div>'
-    + '  </div>'
-    + '</div>'
-    + '<div class="gaji-slip-table-wrap">'
-    + '  <table class="gaji-slip-table">'
-    + '    <tfoot>'
-    + '      <tr>'
-    + '        <td>TOTAL GAJI SETELAH KOREKSI</td>'
-    + '        <td id="khPreviewGrandTotal" class="num">Rp 0</td>'
-    + '      </tr>'
-    + '    </tfoot>'
-    + '  </table>'
     + '</div>';
 
   recalcKoreksiGajiPreview();
@@ -3294,6 +3495,23 @@ function recalcKoreksiGajiPreview() {
   const subTotPotEl = document.getElementById('khSubTotalPotongan');
   const prevGrand = document.getElementById('khPreviewGrandTotal');
   const prevFormula = document.getElementById('khPreviewFormula');
+  const infoSubGajiEl = document.getElementById('khInfoSubtotalGaji');
+  const infoSubHariEl = document.getElementById('khInfoSubHari');
+  const infoSubHariNoteEl = document.getElementById('khInfoSubHariNote');
+  const infoSubLemburEl = document.getElementById('khInfoSubLembur');
+  const infoSubLemburNoteEl = document.getElementById('khInfoSubLemburNote');
+  const tableGajiTetapEl = document.getElementById('khTableGajiTetap');
+  const tablePemasukanEl = document.getElementById('khTablePemasukan');
+  const tablePotonganEl = document.getElementById('khTablePotongan');
+
+  if (infoSubGajiEl) infoSubGajiEl.textContent = 'Subtotal Pokok + Lembur: ' + formatRupiah(subHari + subLembur);
+  if (infoSubHariEl) infoSubHariEl.textContent = formatRupiah(subHari);
+  if (infoSubHariNoteEl) infoSubHariNoteEl.textContent = formatNumIndo(hariVal) + ' Hari \u00D7 ' + formatRupiah(activeKoreksiCtx.tarifGajiPokok);
+  if (infoSubLemburEl) infoSubLemburEl.textContent = formatRupiah(subLembur);
+  if (infoSubLemburNoteEl) infoSubLemburNoteEl.textContent = formatNumIndo(lemburVal) + ' Jam \u00D7 ' + formatRupiah(activeKoreksiCtx.tarifLemburPerJam);
+  if (tableGajiTetapEl) tableGajiTetapEl.textContent = formatRupiah(subHari + subLembur);
+  if (tablePemasukanEl) tablePemasukanEl.textContent = '+' + formatRupiah(totalPemasukan);
+  if (tablePotonganEl) tablePotonganEl.textContent = '-' + formatRupiah(totalPotongan);
 
   if (liveTotalEl) liveTotalEl.textContent = formatRupiah(grandTotal);
   if (liveDiffEl) {
@@ -3422,6 +3640,10 @@ function submitKoreksiGajiHarianForm(event) {
   const lemburEl = document.getElementById('khEditJamLembur');
   const hariKoreksi = parseFloat(String(hariEl.value).replace(',', '.'));
   const lemburKoreksi = parseFloat(String(lemburEl.value).replace(',', '.'));
+  const izinKoreksi = readKoreksiNumInput('khEditIzin');
+  const sakitKoreksi = readKoreksiNumInput('khEditSakit');
+  const alpaKoreksi = readKoreksiNumInput('khEditAlpa');
+  const terlambatKoreksi = readKoreksiTerlambatMenitInputs('kh');
 
   if (isNaN(hariKoreksi) || hariKoreksi < 0 || isNaN(lemburKoreksi) || lemburKoreksi < 0) {
     setKoreksiFormMsg('error', 'Jumlah Hari Kerja dan Jumlah Jam Lembur harus berupa angka >= 0.');
@@ -3453,6 +3675,8 @@ function submitKoreksiGajiHarianForm(event) {
   const summaryHtml = ''
     + '<div class="app-alert-summary-row"><span>Karyawan</span><strong>' + escapeHtml(emp.nama || '-') + ' (' + escapeHtml(emp.nik || '-') + ')</strong></div>'
     + '<div class="app-alert-summary-row"><span>Hari / Lembur</span><strong>' + escapeHtml(formatNumIndo(hariKoreksi)) + ' Hari &bull; ' + escapeHtml(formatNumIndo(lemburKoreksi)) + ' Jam</strong></div>'
+    + '<div class="app-alert-summary-row"><span>Izin / Sakit / Alpa</span><strong>' + escapeHtml(formatNumIndo(izinKoreksi) + ' / ' + formatNumIndo(sakitKoreksi) + ' / ' + formatNumIndo(alpaKoreksi) + ' Hari') + '</strong></div>'
+    + '<div class="app-alert-summary-row"><span>Terlambat</span><strong>' + escapeHtml(formatDurasiMenitIndo(terlambatKoreksi) + ' (' + formatNumIndo(terlambatKoreksi) + ' mnt)') + '</strong></div>'
     + '<div class="app-alert-summary-row"><span>Pemasukan / Potongan</span><strong>+' + escapeHtml(formatRupiah(totalPemasukan)) + ' / -' + escapeHtml(formatRupiah(totalPotongan)) + '</strong></div>'
     + '<div class="app-alert-summary-row" style="padding-top:4px; border-top:1px dashed #cbd5e1;"><span>Total Gaji</span><strong style="color:#047857;">' + escapeHtml(formatRupiah(totalGajiFinal)) + '</strong></div>'
     + '<div class="app-alert-summary-row"><span>Tujuan Sheet</span><strong>' + escapeHtml(targetSheetLabel) + '</strong></div>';
@@ -3471,6 +3695,10 @@ function submitKoreksiGajiHarianForm(event) {
         activeDriveRec: activeDriveRec,
         hariKoreksi: hariKoreksi,
         lemburKoreksi: lemburKoreksi,
+        izinKoreksi: izinKoreksi,
+        sakitKoreksi: sakitKoreksi,
+        alpaKoreksi: alpaKoreksi,
+        terlambatKoreksi: terlambatKoreksi,
         masukFee: masukFee,
         masukBonus: masukBonus,
         masukLainnya: masukLainnya,
@@ -3507,6 +3735,14 @@ function executeSaveKoreksiGajiHarian(ctx) {
     hariKoreksi: ctx.hariKoreksi,
     lemburAsli: activeKoreksiCtx.lemburAsli,
     lemburKoreksi: ctx.lemburKoreksi,
+    izinAsli: activeKoreksiCtx.izinAsli,
+    izinKoreksi: ctx.izinKoreksi,
+    sakitAsli: activeKoreksiCtx.sakitAsli,
+    sakitKoreksi: ctx.sakitKoreksi,
+    alpaAsli: activeKoreksiCtx.alpaAsli,
+    alpaKoreksi: ctx.alpaKoreksi,
+    terlambatAsli: activeKoreksiCtx.terlambatAsli,
+    terlambatKoreksi: ctx.terlambatKoreksi,
     gajiPokok: activeKoreksiCtx.tarifGajiPokok,
     lemburPerJam: activeKoreksiCtx.tarifLemburPerJam,
     masukFee: ctx.masukFee,
@@ -3567,6 +3803,7 @@ function executeSaveKoreksiGajiHarian(ctx) {
       } else {
         koreksiGajiHarianMap[activeKoreksiCtx.key] = localEntry;
       }
+      saveKoreksiAttCacheEntry('harian', activeKoreksiCtx.key, payload);
       saveKoreksiGajiToLocalCache(koreksiGajiHarianMap);
       laporanDriveReportCache = {};
       renderKoreksiHarianGrid();
@@ -3617,8 +3854,21 @@ function resetKoreksiGajiToOriginal() {
   if (!activeKoreksiCtx) return;
   const hariEl = document.getElementById('khEditHariKerja');
   const lemburEl = document.getElementById('khEditJamLembur');
+  const izinEl = document.getElementById('khEditIzin');
+  const sakitEl = document.getElementById('khEditSakit');
+  const alpaEl = document.getElementById('khEditAlpa');
+  const telatJamEl = document.getElementById('khEditTerlambatJam');
+  const telatMntEl = document.getElementById('khEditTerlambatMenit');
+  const telatAsliMenit = Math.max(0, Math.round(Number(activeKoreksiCtx.terlambatAsli) || 0));
   if (hariEl) hariEl.value = String(activeKoreksiCtx.hariAsli);
   if (lemburEl) lemburEl.value = String(activeKoreksiCtx.lemburAsli);
+  if (izinEl) izinEl.value = String(activeKoreksiCtx.izinAsli || 0);
+  if (sakitEl) sakitEl.value = String(activeKoreksiCtx.sakitAsli || 0);
+  if (alpaEl) alpaEl.value = String(activeKoreksiCtx.alpaAsli || 0);
+  if (telatJamEl) telatJamEl.value = String(Math.floor(telatAsliMenit / 60));
+  if (telatMntEl) telatMntEl.value = String(telatAsliMenit % 60);
+  updateKoreksiTerlambatPreview('kh');
+  deleteKoreksiAttCacheEntry('harian', activeKoreksiCtx.key);
   ['khMasukFee', 'khMasukBonus', 'khMasukLainnya', 'khPotBonPinjam', 'khPotDenda', 'khPotSumbangan', 'khPotLainnya'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.value = '0';
@@ -5077,6 +5327,8 @@ function buildComputedLaporanHarianRows() {
     const stats = computeEmployeeAttendanceStats(attRow, currentData);
     const salaryRow = findGajiMasterByNik(emp);
     const savedKor = getSavedKoreksiGajiForEmployee(emp);
+    const khKey = buildKoreksiKey(emp.nik, getActivePeriodInfo());
+    const khAtt = resolveKoreksiAttendanceValues('harian', khKey, savedKor, stats);
 
     const basic = salaryRow ? (Number(salaryRow.gajiPokok) || 0) : 0;
     const lemburPerJam = salaryRow ? (Number(salaryRow.lemburPerJam) || 0) : 0;
@@ -5086,11 +5338,19 @@ function buildComputedLaporanHarianRows() {
     const potongan = savedKor ? ((Number(savedKor.potBonPinjam) || 0) + (Number(savedKor.potDenda) || 0) + (Number(savedKor.potSumbangan) || 0) + (Number(savedKor.potLainnya) || 0)) : 0;
     const totalGaji = Math.round((hari * basic) + (lembur * lemburPerJam) + pemasukan - potongan);
 
+    const rawNoKtp = String(emp.noKtp || '').trim();
+    const displayNoKtp = rawNoKtp === '-' ? '' : rawNoKtp;
     return {
+      idNik: String(emp.nik || '').trim(),
       nik: emp.nik || '',
+      noKtp: displayNoKtp,
       nama: emp.nama || '',
       hari: hari,
       lembur: lembur,
+      izin: khAtt.izinInit,
+      sakit: khAtt.sakitInit,
+      alpa: khAtt.alpaInit,
+      terlambat: khAtt.terlambatInit,
       basic: basic,
       pemasukan: pemasukan,
       potongan: potongan,
@@ -5196,10 +5456,251 @@ function renderLaporanGajiKopSuratToElement(targetId) {
   }
 }
 
+const STEMPEL_DEFAULT_STATE = { x: 0, y: 0, rot: 0, size: 88 };
+let interactiveStempelEventsBound = false;
+
+function getStempelStorageKey(scopeKey) {
+  return 'hris_stempel_transform_' + (scopeKey || 'lgb') + '_v1';
+}
+
+function loadStempelTransformState(scopeKey) {
+  try {
+    const raw = localStorage.getItem(getStempelStorageKey(scopeKey));
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        return {
+          x: Number.isFinite(Number(parsed.x)) ? Number(parsed.x) : 0,
+          y: Number.isFinite(Number(parsed.y)) ? Number(parsed.y) : 0,
+          rot: Number.isFinite(Number(parsed.rot)) ? Number(parsed.rot) : 0,
+          size: Number.isFinite(Number(parsed.size)) ? Math.max(44, Math.min(200, Number(parsed.size))) : STEMPEL_DEFAULT_STATE.size
+        };
+      }
+    }
+  } catch (e) { }
+  return Object.assign({}, STEMPEL_DEFAULT_STATE);
+}
+
+function saveStempelTransformState(scopeKey, state) {
+  try {
+    localStorage.setItem(getStempelStorageKey(scopeKey), JSON.stringify({
+      x: Math.round(Number(state.x) || 0),
+      y: Math.round(Number(state.y) || 0),
+      rot: Math.round(Number(state.rot) || 0),
+      size: Math.round(Math.max(44, Math.min(200, Number(state.size) || STEMPEL_DEFAULT_STATE.size)))
+    }));
+  } catch (e) { }
+}
+
+function applyStempelTransformToEl(el, state) {
+  if (!el || !state) return;
+  const x = Math.round(Number(state.x) || 0);
+  const y = Math.round(Number(state.y) || 0);
+  const rot = Math.round(Number(state.rot) || 0);
+  const size = Math.round(Math.max(44, Math.min(200, Number(state.size) || STEMPEL_DEFAULT_STATE.size)));
+  el.style.setProperty('--stempel-x', x + 'px');
+  el.style.setProperty('--stempel-y', y + 'px');
+  el.style.setProperty('--stempel-rot', rot + 'deg');
+  el.style.setProperty('--stempel-size', size + 'px');
+  el.dataset.stempelX = String(x);
+  el.dataset.stempelY = String(y);
+  el.dataset.stempelRot = String(rot);
+  el.dataset.stempelSize = String(size);
+  const badge = el.querySelector('.lgh-stempel-badge');
+  if (badge) {
+    badge.textContent = rot + '\u00B0';
+  }
+}
+
+function readStempelStateFromEl(el) {
+  if (!el) return Object.assign({}, STEMPEL_DEFAULT_STATE);
+  return {
+    x: Number(el.dataset.stempelX) || 0,
+    y: Number(el.dataset.stempelY) || 0,
+    rot: Number(el.dataset.stempelRot) || 0,
+    size: Number(el.dataset.stempelSize) || STEMPEL_DEFAULT_STATE.size
+  };
+}
+
+function deselectAllInteractiveStempels(exceptEl) {
+  document.querySelectorAll('.lgh-sign-stempel-wrap.is-selected').forEach(function (node) {
+    if (node !== exceptEl) node.classList.remove('is-selected');
+  });
+}
+
+function ensureInteractiveStempelEvents() {
+  if (interactiveStempelEventsBound) return;
+  interactiveStempelEventsBound = true;
+
+  document.addEventListener('pointerdown', function (e) {
+    const stempelWrap = e.target && e.target.closest ? e.target.closest('.lgh-sign-stempel-wrap') : null;
+    if (!stempelWrap) {
+      deselectAllInteractiveStempels(null);
+      return;
+    }
+
+    deselectAllInteractiveStempels(stempelWrap);
+    stempelWrap.classList.add('is-selected');
+
+    const scopeKey = stempelWrap.dataset.stempelScope || 'lgb';
+    const resetBtn = e.target.closest('.lgh-stempel-reset');
+    if (resetBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const defState = Object.assign({}, STEMPEL_DEFAULT_STATE);
+      applyStempelTransformToEl(stempelWrap, defState);
+      saveStempelTransformState(scopeKey, defState);
+      return;
+    }
+
+    const rotateBtn = e.target.closest('.lgh-stempel-rotate');
+    const resizeBtn = e.target.closest('.lgh-stempel-resize');
+    const mode = rotateBtn ? 'rotate' : (resizeBtn ? 'resize' : 'move');
+
+    e.preventDefault();
+    e.stopPropagation();
+
+    const startState = readStempelStateFromEl(stempelWrap);
+    const startClientX = e.clientX;
+    const startClientY = e.clientY;
+    const rect = stempelWrap.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    const startAngle = Math.atan2(startClientY - centerY, startClientX - centerX) * (180 / Math.PI);
+    const startDist = Math.max(14, Math.hypot(startClientX - centerX, startClientY - centerY));
+    const badge = stempelWrap.querySelector('.lgh-stempel-badge');
+    let didDrag = false;
+    let currentState = Object.assign({}, startState);
+
+    if (mode === 'move') stempelWrap.classList.add('is-dragging');
+    if (mode === 'rotate') stempelWrap.classList.add('is-rotating');
+    if (mode === 'resize') stempelWrap.classList.add('is-resizing');
+
+    const captureTarget = e.target;
+    if (captureTarget && typeof captureTarget.setPointerCapture === 'function') {
+      try { captureTarget.setPointerCapture(e.pointerId); } catch (err) { }
+    }
+
+    const onPointerMove = function (ev) {
+      const dx = ev.clientX - startClientX;
+      const dy = ev.clientY - startClientY;
+      if (!didDrag && Math.hypot(dx, dy) > 3) {
+        didDrag = true;
+      }
+
+      if (mode === 'move') {
+        currentState = {
+          x: Math.round(startState.x + dx),
+          y: Math.round(startState.y + dy),
+          rot: startState.rot,
+          size: startState.size
+        };
+        applyStempelTransformToEl(stempelWrap, currentState);
+      } else if (mode === 'rotate') {
+        const curAngle = Math.atan2(ev.clientY - centerY, ev.clientX - centerX) * (180 / Math.PI);
+        let nextRot = startState.rot + (curAngle - startAngle);
+        if (ev.shiftKey) {
+          nextRot = Math.round(nextRot / 15) * 15;
+        } else {
+          nextRot = Math.round(nextRot);
+        }
+        nextRot = ((nextRot % 360) + 360) % 360;
+        if (nextRot > 180) nextRot -= 360;
+        currentState = {
+          x: startState.x,
+          y: startState.y,
+          rot: nextRot,
+          size: startState.size
+        };
+        applyStempelTransformToEl(stempelWrap, currentState);
+        if (badge) badge.textContent = nextRot + '\u00B0';
+      } else if (mode === 'resize') {
+        const curDist = Math.hypot(ev.clientX - centerX, ev.clientY - centerY);
+        const nextSize = Math.round(Math.max(44, Math.min(200, startState.size * (curDist / startDist))));
+        const dw = nextSize - startState.size;
+        currentState = {
+          x: Math.round(startState.x + dw / 2),
+          y: startState.y,
+          rot: startState.rot,
+          size: nextSize
+        };
+        applyStempelTransformToEl(stempelWrap, currentState);
+        if (badge) badge.textContent = nextSize + 'px';
+      }
+    };
+
+    const onPointerUp = function () {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+      stempelWrap.classList.remove('is-dragging', 'is-rotating', 'is-resizing');
+
+      if (mode === 'rotate' && !didDrag) {
+        let nextRot = (Math.round(startState.rot / 15) * 15) + 15;
+        nextRot = ((nextRot % 360) + 360) % 360;
+        if (nextRot > 180) nextRot -= 360;
+        currentState = {
+          x: startState.x,
+          y: startState.y,
+          rot: nextRot,
+          size: startState.size
+        };
+        applyStempelTransformToEl(stempelWrap, currentState);
+      }
+
+      saveStempelTransformState(scopeKey, currentState);
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+  });
+}
+
+function buildInteractiveStempelHtml(scopeKey, stempelUrl) {
+  if (!stempelUrl) return '';
+  ensureInteractiveStempelEvents();
+  const st = loadStempelTransformState(scopeKey);
+  const styleAttr =
+    '--stempel-x:' + st.x + 'px;'
+    + '--stempel-y:' + st.y + 'px;'
+    + '--stempel-rot:' + st.rot + 'deg;'
+    + '--stempel-size:' + st.size + 'px;';
+
+  return (
+    '<div class="lgh-sign-stempel-wrap"'
+    + ' data-stempel-scope="' + escapeHtml(scopeKey || 'lgb') + '"'
+    + ' data-stempel-x="' + st.x + '"'
+    + ' data-stempel-y="' + st.y + '"'
+    + ' data-stempel-rot="' + st.rot + '"'
+    + ' data-stempel-size="' + st.size + '"'
+    + ' style="' + styleAttr + '"'
+    + ' title="Tahan &amp; geser untuk memindahkan stempel. Klik/geser ikon putar di pojok kanan atas untuk memutar.">'
+    + '<img class="lgh-sign-stempel-img" src="' + escapeHtml(stempelUrl) + '" alt="Stempel Perusahaan" draggable="false" referrerpolicy="no-referrer" onerror="this.parentElement.style.display=\'none\'" />'
+    + '<button type="button" class="lgh-stempel-handle lgh-stempel-rotate" title="Tahan &amp; geser untuk putar bebas, atau klik untuk putar +15\u00B0" aria-label="Putar Stempel">&#x21BB;</button>'
+    + '<button type="button" class="lgh-stempel-handle lgh-stempel-resize" title="Tahan &amp; geser untuk ubah ukuran stempel" aria-label="Ubah Ukuran Stempel">&#x2922;</button>'
+    + '<button type="button" class="lgh-stempel-handle lgh-stempel-reset" title="Reset posisi, putaran &amp; ukuran stempel" aria-label="Reset Stempel">&#x21BA;</button>'
+    + '<span class="lgh-stempel-badge">' + st.rot + '\u00B0</span>'
+    + '</div>'
+  );
+}
+
+function getCompanyStempelUrl() {
+  const d = perusahaanData && typeof perusahaanData === 'object' ? perusahaanData : null;
+  const fromData = d ? String(d.stempel || '').trim() : '';
+  const inp = document.getElementById('perusahaanStempel');
+  const fromInput = inp ? String(inp.value || '').trim() : '';
+  const raw = fromData || fromInput;
+  return raw ? normalizePhotoUrl(raw) : '';
+}
+
 function renderLaporanGajiKopSurat() {
   renderLaporanGajiKopSuratToElement('lghKopSuratWrap');
   renderLaporanGajiKopSuratToElement('lgbKopSuratWrap');
   initLaporanSigners();
+  if (typeof renderLaporanBulananSignatures === 'function') {
+    renderLaporanBulananSignatures();
+  }
 }
 
 const LGH_SIGNERS_STORAGE_KEY = 'hris_lgh_signers_v1';
@@ -5287,6 +5788,9 @@ function renderLaporanGajiSignatures() {
     return;
   }
 
+  const stempelUrl = getCompanyStempelUrl();
+  const stempelHtml = buildInteractiveStempelHtml('lgh', stempelUrl);
+
   wrap.innerHTML =
     '<div class="lgh-sign-box">'
     + '<div class="lgh-sign-title">Keuangan,</div>'
@@ -5298,10 +5802,13 @@ function renderLaporanGajiSignatures() {
     + '<div class="lgh-sign-space"></div>'
     + '<div class="lgh-sign-name' + (mengetahui ? '' : ' placeholder') + '">' + escapeHtml(mengetahui || '( ........................ )') + '</div>'
     + '</div>'
-    + '<div class="lgh-sign-box">'
+    + '<div class="lgh-sign-box lgh-sign-box-approve">'
+    + '<div class="lgh-sign-approve-inner">'
+    + stempelHtml
     + '<div class="lgh-sign-title">Menyetujui,</div>'
     + '<div class="lgh-sign-space"></div>'
     + '<div class="lgh-sign-name' + (menyetujui ? '' : ' placeholder') + '">' + escapeHtml(menyetujui || '( ........................ )') + '</div>'
+    + '</div>'
     + '</div>';
   wrap.style.display = 'grid';
 }
@@ -5342,11 +5849,32 @@ function renderLaporanGajiHarianTable() {
 
   let rows = [];
   let sourceLabel = 'Rekap Absen + GJKaryHarian + Koreksi';
+  const computedHarianRows = buildComputedLaporanHarianRows();
   if (driveReport && Array.isArray(driveReport.rows) && driveReport.rows.length > 0) {
-    rows = driveReport.rows.slice();
+    const computedByNik = {};
+    const computedByNama = {};
+    computedHarianRows.forEach(function (cr) {
+      const nk = String((cr && cr.nik) || '').trim().toLowerCase();
+      const nm = String((cr && cr.nama) || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      if (nk) computedByNik[nk] = cr;
+      if (nm) computedByNama[nm] = cr;
+    });
+    rows = driveReport.rows.map(function (dr) {
+      const nk = String((dr && dr.nik) || '').trim().toLowerCase();
+      const nm = String((dr && dr.nama) || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      const matched = (nk && computedByNik[nk]) || (nm && computedByNama[nm]) || null;
+      return Object.assign({}, dr, {
+        idNik: matched ? matched.idNik : String((dr && (dr.idNik || dr.nik)) || '').trim(),
+        noKtp: matched ? matched.noKtp : String((dr && dr.noKtp) || '').trim(),
+        izin: matched ? matched.izin : (Number(dr && dr.izin) || 0),
+        sakit: matched ? matched.sakit : (Number(dr && dr.sakit) || 0),
+        alpa: matched ? matched.alpa : (Number(dr && dr.alpa) || 0),
+        terlambat: matched ? matched.terlambat : (Number(dr && dr.terlambat) || 0)
+      });
+    });
     sourceLabel = 'Sheet Drive: ' + (driveReport.sheetName || (rec && rec.sheetName) || '-');
   } else {
-    rows = buildComputedLaporanHarianRows();
+    rows = computedHarianRows;
     if (rec && rec.sheetName) {
       sourceLabel = 'Sinkron Sheet Drive: ' + rec.sheetName;
     }
@@ -6329,6 +6857,9 @@ function renderKoreksiGajiBulananModal() {
   const totPotonganAsli = koperasiAsli + sumbanganAsli + bpjsTkAsli + bpjsKesAsli + bonPinjamanAsli + potLainAsli;
   const gajiBersihAsli = gajiKotorAsli - totPotonganAsli;
 
+  const kbKey = buildKoreksiBulananKey(emp.nik, period);
+  const kbAtt = resolveKoreksiAttendanceValues('bulanan', kbKey, savedKor, stats);
+
   const jamLemburInit = savedKor ? (Number(savedKor.jamLemburKoreksi) || 0) : jamLemburAsli;
   const hariMealInit = savedKor ? (Number(savedKor.hariMealKoreksi) || 0) : hariMealAsli;
   const uangMakanInit = savedKor ? Math.round(Number(savedKor.uangMakan) || 0) : uangMakanAsli;
@@ -6347,9 +6878,13 @@ function renderKoreksiGajiBulananModal() {
   activeKoreksiBulananCtx = {
     emp: emp,
     period: period,
-    key: buildKoreksiBulananKey(emp.nik, period),
+    key: kbKey,
     jamLemburAsli: jamLemburAsli,
     hariMealAsli: hariMealAsli,
+    izinAsli: kbAtt.izinAsli,
+    sakitAsli: kbAtt.sakitAsli,
+    alpaAsli: kbAtt.alpaAsli,
+    terlambatAsli: kbAtt.terlambatAsli,
     tarifMealPerHari: tarifMealPerHari,
     gajiPokokAsli: gajiPokokAsli,
     tunjProyekAsli: tunjProyekAsli,
@@ -6393,81 +6928,89 @@ function renderKoreksiGajiBulananModal() {
     + '</div>'
     + noticesHtml
     + '<div id="kbFormStatusMsg" class="ea-msg"></div>'
-    + '<div class="kh-edit-box">'
-    + '  <div class="kh-edit-header">'
-    + '    <span class="kh-edit-title">&#x270E; Koreksi Absensi Bulanan</span>'
-    + '    <span class="kh-edit-lock-note">Jam Lembur &amp; Hari Meal</span>'
-    + '  </div>'
-    + '  <div class="kh-edit-grid">'
-    + '    <div class="kh-input-card">'
-    + '      <label for="kbEditJamLembur"><span>Jam Lembur</span><span style="font-size:11px; color:#2563eb;">Dapat Dikoreksi</span></label>'
-    + '      <div class="kh-input-row">'
-    + '        <input id="kbEditJamLembur" type="number" step="any" min="0" required value="' + escapeHtml(String(jamLemburInit)) + '" oninput="recalcKoreksiGajiBulananPreview()" onchange="recalcKoreksiGajiBulananPreview()" />'
-    + '        <span class="kh-input-unit">Jam</span>'
+    + '<div class="koreksi-wide-layout">'
+    + '  <div class="koreksi-col-left">'
+    + '    <div class="kh-edit-box">'
+    + '      <div class="kh-edit-header">'
+    + '        <span class="kh-edit-title">&#x270E; Koreksi Absensi Bulanan</span>'
+    + '        <span class="kh-edit-lock-note">Jam Lembur, Hari Meal, Izin, Sakit, Alpa &amp; Terlambat</span>'
     + '      </div>'
-    + '      <div class="kh-input-meta"><span>Asli: <strong>' + escapeHtml(formatNumIndo(jamLemburAsli)) + ' Jam</strong></span><span>Nominal: <strong>Isi di kolom 3. Lembur</strong></span></div>'
-    + '    </div>'
-    + '    <div class="kh-input-card">'
-    + '      <label for="kbEditHariMeal"><span>Hari Meal</span><span style="font-size:11px; color:#2563eb;">Dapat Dikoreksi</span></label>'
-    + '      <div class="kh-input-row">'
-    + '        <input id="kbEditHariMeal" type="number" step="any" min="0" required value="' + escapeHtml(String(hariMealInit)) + '" oninput="onKoreksiBulananHariMealInput()" onchange="onKoreksiBulananHariMealInput()" />'
-    + '        <span class="kh-input-unit">Hari</span>'
+    + '      <div class="kh-edit-grid">'
+    + '        <div class="kh-input-card">'
+    + '          <label for="kbEditJamLembur"><span>Jam Lembur</span><span style="font-size:11px; color:#2563eb;">Dapat Dikoreksi</span></label>'
+    + '          <div class="kh-input-row">'
+    + '            <input id="kbEditJamLembur" type="number" step="any" min="0" required value="' + escapeHtml(String(jamLemburInit)) + '" oninput="recalcKoreksiGajiBulananPreview()" onchange="recalcKoreksiGajiBulananPreview()" />'
+    + '            <span class="kh-input-unit">Jam</span>'
+    + '          </div>'
+    + '          <div class="kh-input-meta"><span>Asli: <strong>' + escapeHtml(formatNumIndo(jamLemburAsli)) + ' Jam</strong></span><span>Nominal: <strong>Isi di kolom 3. Lembur</strong></span></div>'
+    + '        </div>'
+    + '        <div class="kh-input-card">'
+    + '          <label for="kbEditHariMeal"><span>Hari Meal</span><span style="font-size:11px; color:#2563eb;">Dapat Dikoreksi</span></label>'
+    + '          <div class="kh-input-row">'
+    + '            <input id="kbEditHariMeal" type="number" step="any" min="0" required value="' + escapeHtml(String(hariMealInit)) + '" oninput="onKoreksiBulananHariMealInput()" onchange="onKoreksiBulananHariMealInput()" />'
+    + '            <span class="kh-input-unit">Hari</span>'
+    + '          </div>'
+    + '          <div class="kh-input-meta"><span>Asli: <strong>' + escapeHtml(formatNumIndo(hariMealAsli)) + ' Hari</strong></span><span>' + (tarifMealPerHari > 0 ? ('Tarif Meal: <strong>' + escapeHtml(formatRupiah(tarifMealPerHari)) + ' / hari</strong>') : 'Uang Makan: <strong>Rp 0</strong>') + '</span></div>'
+    + '        </div>'
+    + buildKoreksiAttendanceInputCardsHtml('kb', stats, kbAtt)
     + '      </div>'
-    + '      <div class="kh-input-meta"><span>Asli: <strong>' + escapeHtml(formatNumIndo(hariMealAsli)) + ' Hari</strong></span><span>' + (tarifMealPerHari > 0 ? ('Tarif Meal: <strong>' + escapeHtml(formatRupiah(tarifMealPerHari)) + ' / hari</strong>') : 'Uang Makan: <strong>Rp 0</strong>') + '</span></div>'
+    + '      <div class="kh-edit-readonly-note">&#x1F512; <strong>Data Asli DtAbsen Aman:</strong> Nilai koreksi hanya diterapkan pada Lembar &amp; Spreadsheet Laporan Gaji Bulanan, tidak mengubah data asli di database <strong>DtAbsen</strong>.</div>'
+    + '    </div>'
+    + '    <div class="kb-info-box">'
+    + '      <div class="kb-info-head">'
+    + '        <span class="kb-info-title">&#x2139; Keterangan Komponen Gaji</span>'
+    + '        <span id="kbInfoSubtotalGaji" class="kb-info-sub-badge">Subtotal Gaji Tetap: Rp 0</span>'
+    + '      </div>'
+    + '      <div class="kb-info-grid">'
+    + '        <div class="kb-info-item"><span class="kb-info-label">Gaji Pokok</span><span class="kb-info-val">' + escapeHtml(formatRupiah(gajiPokokAsli)) + '</span></div>'
+    + '        <div class="kb-info-item"><span class="kb-info-label">Tunj. Proyek</span><span class="kb-info-val">' + escapeHtml(formatRupiah(tunjProyekAsli)) + '</span></div>'
+    + '        <div class="kb-info-item"><span class="kb-info-label">Tunj. Transport</span><span class="kb-info-val">' + escapeHtml(formatRupiah(tunjTransportAsli)) + '</span></div>'
+    + '        <div class="kb-info-item"><span class="kb-info-label">Tunj. Pensiun</span><span class="kb-info-val">' + escapeHtml(formatRupiah(tunjPensiunAsli)) + '</span></div>'
+    + '        <div class="kb-info-item"><span class="kb-info-label">Uang Makan</span><span id="kbInfoUangMakan" class="kb-info-val">' + escapeHtml(formatRupiah(uangMakanInit)) + '</span></div>'
+    + '        <div class="kb-info-item"><span class="kb-info-label">Insentive Proyek</span><span class="kb-info-val">' + escapeHtml(formatRupiah(insentiveProyekAsli)) + '</span></div>'
+    + '      </div>'
     + '    </div>'
     + '  </div>'
-    + '</div>'
-    + '<div class="kb-info-box">'
-    + '  <div class="kb-info-head">'
-    + '    <span class="kb-info-title">&#x2139; Keterangan Komponen Gaji</span>'
-    + '    <span id="kbInfoSubtotalGaji" class="kb-info-sub-badge">Subtotal Gaji Tetap: Rp 0</span>'
-    + '  </div>'
-    + '  <div class="kb-info-grid">'
-    + '    <div class="kb-info-item"><span class="kb-info-label">Gaji Pokok</span><span class="kb-info-val">' + escapeHtml(formatRupiah(gajiPokokAsli)) + '</span></div>'
-    + '    <div class="kb-info-item"><span class="kb-info-label">Tunj. Proyek</span><span class="kb-info-val">' + escapeHtml(formatRupiah(tunjProyekAsli)) + '</span></div>'
-    + '    <div class="kb-info-item"><span class="kb-info-label">Tunj. Transport</span><span class="kb-info-val">' + escapeHtml(formatRupiah(tunjTransportAsli)) + '</span></div>'
-    + '    <div class="kb-info-item"><span class="kb-info-label">Tunj. Pensiun</span><span class="kb-info-val">' + escapeHtml(formatRupiah(tunjPensiunAsli)) + '</span></div>'
-    + '    <div class="kb-info-item"><span class="kb-info-label">Uang Makan</span><span id="kbInfoUangMakan" class="kb-info-val">' + escapeHtml(formatRupiah(uangMakanInit)) + '</span></div>'
-    + '    <div class="kb-info-item"><span class="kb-info-label">Insentive Proyek</span><span class="kb-info-val">' + escapeHtml(formatRupiah(insentiveProyekAsli)) + '</span></div>'
-    + '  </div>'
-    + '</div>'
-    + '<div class="kh-adj-grid">'
-    + '  <div class="kh-adj-card masuk">'
-    + '    <div class="kh-adj-head">'
-    + '      <span class="kh-adj-title">&#x2795; Pemasukan</span>'
-    + '      <span class="kh-adj-badge">Menambah Gaji (+)</span>'
+    + '  <div class="koreksi-col-right">'
+    + '    <div class="kh-adj-grid">'
+    + '      <div class="kh-adj-card masuk">'
+    + '        <div class="kh-adj-head">'
+    + '          <span class="kh-adj-title">&#x2795; Pemasukan</span>'
+    + '          <span class="kh-adj-badge">Menambah Gaji (+)</span>'
+    + '        </div>'
+    + '        <div class="kh-adj-row"><label for="kbMasukFee">1. Fee Pekerjaan</label><div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="kbMasukFee" type="number" step="any" min="0" value="' + escapeHtml(String(masukFeeInit)) + '" oninput="recalcKoreksiGajiBulananPreview()" onchange="recalcKoreksiGajiBulananPreview()" /></div></div>'
+    + '        <div class="kh-adj-row"><label for="kbMasukBonus">2. Bonus</label><div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="kbMasukBonus" type="number" step="any" min="0" value="' + escapeHtml(String(masukBonusInit)) + '" oninput="recalcKoreksiGajiBulananPreview()" onchange="recalcKoreksiGajiBulananPreview()" /></div></div>'
+    + '        <div class="kh-adj-row"><label for="kbMasukLembur">3. Lembur</label><div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="kbMasukLembur" type="number" step="any" min="0" value="' + escapeHtml(String(masukLemburInit)) + '" oninput="recalcKoreksiGajiBulananPreview()" onchange="recalcKoreksiGajiBulananPreview()" /></div></div>'
+    + '        <div class="kh-adj-row"><label for="kbMasukLainnya">4. Lainnya</label><div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="kbMasukLainnya" type="number" step="any" min="0" value="' + escapeHtml(String(masukLainnyaInit)) + '" oninput="recalcKoreksiGajiBulananPreview()" onchange="recalcKoreksiGajiBulananPreview()" /></div></div>'
+    + '        <div class="kh-adj-total"><span>Total Pemasukan</span><span id="kbSubTotalPemasukan">+Rp 0</span></div>'
+    + '      </div>'
+    + '      <div class="kh-adj-card potongan">'
+    + '        <div class="kh-adj-head">'
+    + '          <span class="kh-adj-title">&#x2796; Komponen Potongan (-)</span>'
+    + '          <span class="kh-adj-badge">Mengurangi Gaji (-)</span>'
+    + '        </div>'
+    + '        <div class="kh-adj-row"><label for="kbKoperasi">Koperasi</label><div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="kbKoperasi" type="number" step="any" min="0" value="' + escapeHtml(String(koperasiInit)) + '" oninput="recalcKoreksiGajiBulananPreview()" onchange="recalcKoreksiGajiBulananPreview()" /></div></div>'
+    + '        <div class="kh-adj-row"><label for="kbSumbangan">Sumbangan</label><div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="kbSumbangan" type="number" step="any" min="0" value="' + escapeHtml(String(sumbanganInit)) + '" oninput="recalcKoreksiGajiBulananPreview()" onchange="recalcKoreksiGajiBulananPreview()" /></div></div>'
+    + '        <div class="kh-adj-row"><label for="kbBpjsTk">BPJS (TK)</label><div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="kbBpjsTk" type="number" step="any" min="0" value="' + escapeHtml(String(bpjsTkInit)) + '" oninput="recalcKoreksiGajiBulananPreview()" onchange="recalcKoreksiGajiBulananPreview()" /></div></div>'
+    + '        <div class="kh-adj-row"><label for="kbBpjsKes">BPJS (KES)</label><div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="kbBpjsKes" type="number" step="any" min="0" value="' + escapeHtml(String(bpjsKesInit)) + '" oninput="recalcKoreksiGajiBulananPreview()" onchange="recalcKoreksiGajiBulananPreview()" /></div></div>'
+    + '        <div class="kh-adj-row"><label for="kbBonPinjaman">Bon/Pinjaman</label><div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="kbBonPinjaman" type="number" step="any" min="0" value="' + escapeHtml(String(bonPinjamanInit)) + '" oninput="recalcKoreksiGajiBulananPreview()" onchange="recalcKoreksiGajiBulananPreview()" /></div></div>'
+    + '        <div class="kh-adj-row"><label for="kbPotLain">Pot. Lain</label><div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="kbPotLain" type="number" step="any" min="0" value="' + escapeHtml(String(potLainInit)) + '" oninput="recalcKoreksiGajiBulananPreview()" onchange="recalcKoreksiGajiBulananPreview()" /></div></div>'
+    + '        <div class="kh-adj-total"><span>Total Potongan</span><span id="kbSubTotalPotongan">-Rp 0</span></div>'
+    + '      </div>'
     + '    </div>'
-    + '    <div class="kh-adj-row"><label for="kbMasukFee">1. Fee Pekerjaan</label><div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="kbMasukFee" type="number" step="any" min="0" value="' + escapeHtml(String(masukFeeInit)) + '" oninput="recalcKoreksiGajiBulananPreview()" onchange="recalcKoreksiGajiBulananPreview()" /></div></div>'
-    + '    <div class="kh-adj-row"><label for="kbMasukBonus">2. Bonus</label><div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="kbMasukBonus" type="number" step="any" min="0" value="' + escapeHtml(String(masukBonusInit)) + '" oninput="recalcKoreksiGajiBulananPreview()" onchange="recalcKoreksiGajiBulananPreview()" /></div></div>'
-    + '    <div class="kh-adj-row"><label for="kbMasukLembur">3. Lembur</label><div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="kbMasukLembur" type="number" step="any" min="0" value="' + escapeHtml(String(masukLemburInit)) + '" oninput="recalcKoreksiGajiBulananPreview()" onchange="recalcKoreksiGajiBulananPreview()" /></div></div>'
-    + '    <div class="kh-adj-row"><label for="kbMasukLainnya">4. Lainnya</label><div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="kbMasukLainnya" type="number" step="any" min="0" value="' + escapeHtml(String(masukLainnyaInit)) + '" oninput="recalcKoreksiGajiBulananPreview()" onchange="recalcKoreksiGajiBulananPreview()" /></div></div>'
-    + '    <div class="kh-adj-total"><span>Total Pemasukan</span><span id="kbSubTotalPemasukan">+Rp 0</span></div>'
-    + '  </div>'
-    + '  <div class="kh-adj-card potongan">'
-    + '    <div class="kh-adj-head">'
-    + '      <span class="kh-adj-title">&#x2796; Komponen Potongan (-)</span>'
-    + '      <span class="kh-adj-badge">Mengurangi Gaji (-)</span>'
+    + '    <div class="gaji-slip-table-wrap">'
+    + '      <table class="gaji-slip-table">'
+    + '        <thead><tr><th>Ringkasan Perbandingan</th><th class="num">Data Asli</th><th class="num">Setelah Koreksi</th></tr></thead>'
+    + '        <tbody>'
+    + '          <tr><td><strong>Komponen Gaji</strong></td><td class="num">' + escapeHtml(formatRupiah(gajiKotorAsli)) + '</td><td class="num"><strong id="kbTableGajiTetap">Rp 0</strong></td></tr>'
+    + '          <tr><td><strong style="color:#065f46;">Pemasukan Tambahan (+)</strong></td><td class="num">Rp 0</td><td class="num" style="color:#047857;"><strong id="kbTablePemasukan">+Rp 0</strong></td></tr>'
+    + '          <tr><td><strong>Total Gaji Kotor</strong></td><td class="num">' + escapeHtml(formatRupiah(gajiKotorAsli)) + '</td><td class="num"><strong id="kbTableGajiKotor">Rp 0</strong></td></tr>'
+    + '          <tr><td><strong style="color:#b91c1c;">Total Potongan (-)</strong></td><td class="num" style="color:#b91c1c;">-' + escapeHtml(formatRupiah(totPotonganAsli)) + '</td><td class="num" style="color:#b91c1c;"><strong id="kbTableTotPotongan">-Rp 0</strong></td></tr>'
+    + '        </tbody>'
+    + '        <tfoot><tr><td>GAJI BERSIH</td><td class="num">' + escapeHtml(formatRupiah(gajiBersihAsli)) + '</td><td class="num" id="kbTableGajiBersih">Rp 0</td></tr></tfoot>'
+    + '      </table>'
     + '    </div>'
-    + '    <div class="kh-adj-row"><label for="kbKoperasi">Koperasi</label><div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="kbKoperasi" type="number" step="any" min="0" value="' + escapeHtml(String(koperasiInit)) + '" oninput="recalcKoreksiGajiBulananPreview()" onchange="recalcKoreksiGajiBulananPreview()" /></div></div>'
-    + '    <div class="kh-adj-row"><label for="kbSumbangan">Sumbangan</label><div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="kbSumbangan" type="number" step="any" min="0" value="' + escapeHtml(String(sumbanganInit)) + '" oninput="recalcKoreksiGajiBulananPreview()" onchange="recalcKoreksiGajiBulananPreview()" /></div></div>'
-    + '    <div class="kh-adj-row"><label for="kbBpjsTk">BPJS (TK)</label><div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="kbBpjsTk" type="number" step="any" min="0" value="' + escapeHtml(String(bpjsTkInit)) + '" oninput="recalcKoreksiGajiBulananPreview()" onchange="recalcKoreksiGajiBulananPreview()" /></div></div>'
-    + '    <div class="kh-adj-row"><label for="kbBpjsKes">BPJS (KES)</label><div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="kbBpjsKes" type="number" step="any" min="0" value="' + escapeHtml(String(bpjsKesInit)) + '" oninput="recalcKoreksiGajiBulananPreview()" onchange="recalcKoreksiGajiBulananPreview()" /></div></div>'
-    + '    <div class="kh-adj-row"><label for="kbBonPinjaman">Bon/Pinjaman</label><div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="kbBonPinjaman" type="number" step="any" min="0" value="' + escapeHtml(String(bonPinjamanInit)) + '" oninput="recalcKoreksiGajiBulananPreview()" onchange="recalcKoreksiGajiBulananPreview()" /></div></div>'
-    + '    <div class="kh-adj-row"><label for="kbPotLain">Pot. Lain</label><div class="kh-rp-wrap"><span class="kh-rp-prefix">Rp</span><input id="kbPotLain" type="number" step="any" min="0" value="' + escapeHtml(String(potLainInit)) + '" oninput="recalcKoreksiGajiBulananPreview()" onchange="recalcKoreksiGajiBulananPreview()" /></div></div>'
-    + '    <div class="kh-adj-total"><span>Total Potongan</span><span id="kbSubTotalPotongan">-Rp 0</span></div>'
     + '  </div>'
-    + '</div>'
-    + '<div class="gaji-slip-table-wrap">'
-    + '  <table class="gaji-slip-table">'
-    + '    <thead><tr><th>Ringkasan Perbandingan</th><th class="num">Data Asli</th><th class="num">Setelah Koreksi</th></tr></thead>'
-    + '    <tbody>'
-    + '      <tr><td><strong>Komponen Gaji</strong></td><td class="num">' + escapeHtml(formatRupiah(gajiKotorAsli)) + '</td><td class="num"><strong id="kbTableGajiTetap">Rp 0</strong></td></tr>'
-    + '      <tr><td><strong style="color:#065f46;">Pemasukan Tambahan (+)</strong></td><td class="num">Rp 0</td><td class="num" style="color:#047857;"><strong id="kbTablePemasukan">+Rp 0</strong></td></tr>'
-    + '      <tr><td><strong>Total Gaji Kotor</strong></td><td class="num">' + escapeHtml(formatRupiah(gajiKotorAsli)) + '</td><td class="num"><strong id="kbTableGajiKotor">Rp 0</strong></td></tr>'
-    + '      <tr><td><strong style="color:#b91c1c;">Total Potongan (-)</strong></td><td class="num" style="color:#b91c1c;">-' + escapeHtml(formatRupiah(totPotonganAsli)) + '</td><td class="num" style="color:#b91c1c;"><strong id="kbTableTotPotongan">-Rp 0</strong></td></tr>'
-    + '    </tbody>'
-    + '    <tfoot><tr><td>GAJI BERSIH</td><td class="num">' + escapeHtml(formatRupiah(gajiBersihAsli)) + '</td><td class="num" id="kbTableGajiBersih">Rp 0</td></tr></tfoot>'
-    + '  </table>'
     + '</div>';
 
   const resetBtn = document.getElementById('kbResetBtn');
@@ -6496,6 +7039,10 @@ function readKoreksiBulananFormValues() {
   };
   const jamLemburKoreksi = getNum('kbEditJamLembur');
   const hariMealKoreksi = getNum('kbEditHariMeal');
+  const izinKoreksi = getNum('kbEditIzin');
+  const sakitKoreksi = getNum('kbEditSakit');
+  const alpaKoreksi = getNum('kbEditAlpa');
+  const terlambatKoreksi = readKoreksiTerlambatMenitInputs('kb');
   const gajiPokok = Math.round(Number(ctx.gajiPokokAsli) || 0);
   const tunjProyek = Math.round(Number(ctx.tunjProyekAsli) || 0);
   const tunjTransport = Math.round(Number(ctx.tunjTransportAsli) || 0);
@@ -6524,6 +7071,10 @@ function readKoreksiBulananFormValues() {
   return {
     jamLemburKoreksi: jamLemburKoreksi,
     hariMealKoreksi: hariMealKoreksi,
+    izinKoreksi: izinKoreksi,
+    sakitKoreksi: sakitKoreksi,
+    alpaKoreksi: alpaKoreksi,
+    terlambatKoreksi: terlambatKoreksi,
     gajiPokok: gajiPokok,
     tunjProyek: tunjProyek,
     tunjTransport: tunjTransport,
@@ -6617,6 +7168,10 @@ function submitKoreksiGajiBulananForm(event) {
     tahun: ctx.period.tahun,
     jamLemburAsli: ctx.jamLemburAsli,
     hariMealAsli: ctx.hariMealAsli,
+    izinAsli: ctx.izinAsli,
+    sakitAsli: ctx.sakitAsli,
+    alpaAsli: ctx.alpaAsli,
+    terlambatAsli: ctx.terlambatAsli,
     updatedBy: currentUser ? (currentUser.nama || currentUser.username || '') : ''
   }, vals);
 
@@ -6628,6 +7183,8 @@ function submitKoreksiGajiBulananForm(event) {
       '<div><span>Karyawan</span><strong>' + escapeHtml(ctx.emp.nama || '-') + ' (' + escapeHtml(ctx.emp.nik || '-') + ')</strong></div>'
       + '<div><span>Periode</span><strong>' + escapeHtml(ctx.period.bulan + ' ' + ctx.period.tahun) + '</strong></div>'
       + '<div><span>Jam Lembur / Hari Meal</span><strong>' + escapeHtml(formatNumIndo(vals.jamLemburKoreksi) + ' Jam / ' + formatNumIndo(vals.hariMealKoreksi) + ' Hari') + '</strong></div>'
+      + '<div><span>Izin / Sakit / Alpa</span><strong>' + escapeHtml(formatNumIndo(vals.izinKoreksi) + ' / ' + formatNumIndo(vals.sakitKoreksi) + ' / ' + formatNumIndo(vals.alpaKoreksi) + ' Hari') + '</strong></div>'
+      + '<div><span>Terlambat</span><strong>' + escapeHtml(formatDurasiMenitIndo(vals.terlambatKoreksi) + ' (' + formatNumIndo(vals.terlambatKoreksi) + ' mnt)') + '</strong></div>'
       + '<div><span>Pemasukan (+) / Potongan (-)</span><strong>' + escapeHtml('+' + formatRupiah(vals.totalPemasukan) + ' / -' + formatRupiah(vals.totPotongan)) + '</strong></div>'
       + '<div><span>Gaji Bersih Baru</span><strong>' + escapeHtml(formatRupiah(vals.gajiBersih)) + '</strong></div>',
     confirmText: 'Ya, Simpan Koreksi',
@@ -6660,6 +7217,8 @@ function executeSaveKoreksiGajiBulanan(payload) {
       koreksiGajiBulananMap = res.data.byKey;
       koreksiGajiBulananLoaded = true;
     }
+    const kbSaveKey = buildKoreksiBulananKey(payload.nik, { bulan: payload.bulan, tahun: payload.tahun });
+    saveKoreksiAttCacheEntry('bulanan', kbSaveKey, payload);
     renderKoreksiBulananGrid();
     renderLaporanGajiBulananTable();
     closeKoreksiGajiBulananModal();
@@ -6717,6 +7276,7 @@ function resetKoreksiGajiBulananToOriginal() {
           koreksiGajiBulananMap = res.data.byKey;
           koreksiGajiBulananLoaded = true;
         }
+        deleteKoreksiAttCacheEntry('bulanan', ctx.key);
         renderKoreksiBulananGrid();
         renderLaporanGajiBulananTable();
         renderKoreksiGajiBulananModal();
@@ -6897,16 +7457,9 @@ function loadGajiBulananMaster(forceReload, onDone) {
     .catch(onFailure);
 }
 
-function getDefaultTanggalPembayaranYmd(bulanName, tahunStr) {
+function getDefaultTanggalPembayaranYmd() {
   const now = new Date();
-  const yr = parseInt(String(tahunStr || now.getFullYear()), 10) || now.getFullYear();
-  let moIdx = BULAN_INDO.findIndex(function (b) {
-    return b.toLowerCase() === String(bulanName || '').trim().toLowerCase();
-  });
-  if (moIdx === -1) moIdx = now.getMonth();
-  const daysInMo = new Date(yr, moIdx + 1, 0).getDate();
-  const payDay = Math.min(27, daysInMo);
-  return String(yr) + '-' + String(moIdx + 1).padStart(2, '0') + '-' + String(payDay).padStart(2, '0');
+  return String(now.getFullYear()) + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
 }
 
 function formatTanggalPembayaranIndo(ymdStr, fallbackBulan, fallbackTahun) {
@@ -6920,7 +7473,7 @@ function formatTanggalPembayaranIndo(ymdStr, fallbackBulan, fallbackTahun) {
     }
   }
   const now = new Date();
-  return '27 ' + (fallbackBulan || BULAN_INDO[now.getMonth()]) + ' ' + (fallbackTahun || now.getFullYear());
+  return String(now.getDate()) + ' ' + (BULAN_INDO[now.getMonth()] || fallbackBulan) + ' ' + String(now.getFullYear() || fallbackTahun);
 }
 
 function syncLaporanBulananPeriodFiltersFromBulananData() {
@@ -7027,13 +7580,38 @@ function buildComputedLaporanBulananRows() {
         ? (gajiKotor - totPotongan)
         : Math.round(Number(d.gajiBersih) || 0);
 
+      let direksiIdNik = '';
+      let direksiNoKtp = nik;
+      if (hasKaryawan) {
+        const nikLow = nik.toLowerCase();
+        const namaLow = nama.toLowerCase().replace(/\s+/g, ' ');
+        const matchedEmp = karyawanData.rows.find(function (k) {
+          if (!k) return false;
+          const kNik = String(k.nik || '').trim().toLowerCase();
+          const kKtp = String(k.noKtp || '').trim().toLowerCase();
+          const kNama = String(k.nama || '').trim().toLowerCase().replace(/\s+/g, ' ');
+          return (nikLow && (kNik === nikLow || (kKtp && kKtp !== '-' && kKtp === nikLow))) || (namaLow && kNama === namaLow);
+        });
+        if (matchedEmp) {
+          direksiIdNik = String(matchedEmp.nik || '').trim();
+          const empKtp = String(matchedEmp.noKtp || '').trim();
+          if (empKtp && empKtp !== '-') direksiNoKtp = empKtp;
+        }
+      }
+
       return {
+        idNik: direksiIdNik,
         nik: nik,
+        noKtp: direksiNoKtp,
         nama: nama,
         bagian: bagian,
         isDireksi: true,
         jamLembur: 0,
         hariMeal: 0,
+        izin: 0,
+        sakit: 0,
+        alpa: 0,
+        terlambat: 0,
         gajiPokok: gajiPokok,
         tunjProyek: tunjProyek,
         tunjTransport: tunjTransport,
@@ -7078,23 +7656,26 @@ function buildComputedLaporanBulananRows() {
     const displayNikKtp = rawNoKtp === '-' ? '' : rawNoKtp;
     const sal = findGajiBulananMasterForEmployee(empRef) || {};
 
-    // Ambil Jam Lembur & Hari Meal otomatis dari Rekap Absen Bulanan (DtAbsen)
+    // Ambil Jam Lembur, Hari Meal & Rekap Kehadiran otomatis dari Rekap Absen Bulanan (DtAbsen)
     let jamLembur = 0;
     let hariMeal = 0;
     let attBagian = '';
+    let empStats = null;
     if (bulananData && Array.isArray(bulananData.rows)) {
       const attIdx = findAttendanceRowIdxForEmployee(empRef, bulananData.rows);
       if (attIdx !== -1) {
         const attRow = bulananData.rows[attIdx];
         attBagian = attRow.bagian || '';
-        const stats = computeEmployeeAttendanceStats(attRow, bulananData);
-        jamLembur = Math.round((Number(stats.totalLemburJam) || 0) * 100) / 100;
-        hariMeal = Number(stats.hadirHari) || 0;
+        empStats = computeEmployeeAttendanceStats(attRow, bulananData);
+        jamLembur = Math.round((Number(empStats.totalLemburJam) || 0) * 100) / 100;
+        hariMeal = Number(empStats.hadirHari) || 0;
       }
     }
 
     const bagian = String(emp.bagian || sal.bagian || attBagian || '').trim();
     const savedKor = getSavedKoreksiGajiBulananForEmployee(empRef);
+    const kbKey = buildKoreksiBulananKey(empRef.nik, getActiveBulananPeriodInfo());
+    const kbAtt = resolveKoreksiAttendanceValues('bulanan', kbKey, savedKor, empStats);
 
     if (savedKor) {
       jamLembur = Math.round((Number(savedKor.jamLemburKoreksi) || 0) * 100) / 100;
@@ -7144,10 +7725,15 @@ function buildComputedLaporanBulananRows() {
     return {
       idNik: empRef.nik,
       nik: displayNikKtp,
+      noKtp: displayNikKtp,
       nama: empRef.nama,
       bagian: bagian,
       jamLembur: jamLembur,
       hariMeal: hariMeal,
+      izin: kbAtt.izinInit,
+      sakit: kbAtt.sakitInit,
+      alpa: kbAtt.alpaInit,
+      terlambat: kbAtt.terlambatInit,
       gajiPokok: gajiPokok,
       tunjProyek: tunjProyek,
       tunjTransport: tunjTransport,
@@ -7359,6 +7945,9 @@ function renderLaporanBulananSignatures() {
     return;
   }
 
+  const stempelUrl = getCompanyStempelUrl();
+  const stempelHtml = buildInteractiveStempelHtml('lgb', stempelUrl);
+
   wrap.innerHTML =
     '<div class="lgh-sign-box">'
     + '<div class="lgh-sign-title">Keuangan,</div>'
@@ -7370,10 +7959,13 @@ function renderLaporanBulananSignatures() {
     + '<div class="lgh-sign-space"></div>'
     + '<div class="lgh-sign-name' + (mengetahui ? '' : ' placeholder') + '">' + escapeHtml(mengetahui || '( ........................ )') + '</div>'
     + '</div>'
-    + '<div class="lgh-sign-box">'
+    + '<div class="lgh-sign-box lgh-sign-box-approve">'
+    + '<div class="lgh-sign-approve-inner">'
+    + stempelHtml
     + '<div class="lgh-sign-title">Menyetujui,</div>'
     + '<div class="lgh-sign-space"></div>'
     + '<div class="lgh-sign-name' + (menyetujui ? '' : ' placeholder') + '">' + escapeHtml(menyetujui || '( ........................ )') + '</div>'
+    + '</div>'
     + '</div>';
   wrap.style.display = 'grid';
 }
@@ -7414,7 +8006,7 @@ function renderLaporanGajiBulananTable() {
 
   const companyName = (perusahaanData && perusahaanData.namaPerusahaan)
     ? String(perusahaanData.namaPerusahaan).trim().toUpperCase()
-    : 'PT. CITRA BAHARI SHIPYARD - TEGAL';
+    : 'PT.CITRA BAHARI SHIPYARD';
   if (compEl) compEl.textContent = companyName;
   if (gajiBulanEl) gajiBulanEl.textContent = [bulanVal, tahunVal].filter(Boolean).join(' ') || '-';
   if (tglBayarEl) tglBayarEl.textContent = formatTanggalPembayaranIndo(tglInpVal, bulanVal, tahunVal);
@@ -7609,8 +8201,13 @@ function saveLaporanGajiBulananToSpreadsheet() {
   const now = new Date();
   const targetBulan = (document.getElementById('filterLaporanBulananBulan') && document.getElementById('filterLaporanBulananBulan').value) || BULAN_INDO[now.getMonth()];
   const targetTahun = (document.getElementById('filterLaporanBulananTahun') && document.getElementById('filterLaporanBulananTahun').value) || String(now.getFullYear());
-  const tglInpVal = (document.getElementById('lgbTanggalPembayaran') && document.getElementById('lgbTanggalPembayaran').value) || '';
-  const tanggalPembayaran = formatTanggalPembayaranIndo(tglInpVal, targetBulan, targetTahun);
+  // Tanggal pembayaran otomatis mengikuti tanggal saat tombol Simpan Spreadsheet diklik
+  const clickTodayYmd = getDefaultTanggalPembayaranYmd();
+  const tanggalPembayaran = formatTanggalPembayaranIndo(clickTodayYmd, targetBulan, targetTahun);
+  const tglInpEl = document.getElementById('lgbTanggalPembayaran');
+  if (tglInpEl) tglInpEl.value = clickTodayYmd;
+  const tglMetaEl = document.getElementById('lgbMetaTglBayar');
+  if (tglMetaEl) tglMetaEl.textContent = tanggalPembayaran;
   const companyTitle = (document.getElementById('lgbCompanyName') && document.getElementById('lgbCompanyName').textContent.trim()) || 'PT. CITRA BAHARI SHIPYARD - TEGAL';
   const dirKeuangan = (document.getElementById('lgbInputDirKeuangan') && document.getElementById('lgbInputDirKeuangan').value.trim()) || '';
   const mengetahui = (document.getElementById('lgbInputMengetahui') && document.getElementById('lgbInputMengetahui').value.trim()) || '';
@@ -9329,6 +9926,382 @@ function confirmDeletePengguna(idx) {
   }
 
   postKaryawanApi({ action: 'deletePengguna', rowNumber: r.rowNumber })
+    .then(onSuccess)
+    .catch(onFailure);
+}
+
+// ==================== WAKTU AKTIF LAPORAN WA ====================
+let waGajiConfigData = null;
+let waGajiConfigLoading = false;
+
+function formatYmdToIndoFull(ymdStr) {
+  const m = String(ymdStr || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return '-';
+  const yr = parseInt(m[1], 10);
+  const mo = parseInt(m[2], 10) - 1;
+  const day = parseInt(m[3], 10);
+  if (mo < 0 || mo > 11) return ymdStr;
+  return day + ' ' + BULAN_INDO[mo] + ' ' + yr;
+}
+
+function getTodayYmdLocal() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+function diffDaysInclusiveYmd(startYmd, endYmd) {
+  const ms1 = Date.parse(startYmd + 'T00:00:00');
+  const ms2 = Date.parse(endYmd + 'T00:00:00');
+  if (isNaN(ms1) || isNaN(ms2)) return 0;
+  return Math.round((ms2 - ms1) / 86400000) + 1;
+}
+
+function setWaConfigFormMsg(type, text) {
+  const el = document.getElementById('waConfigFormMsg');
+  if (!el) return;
+  if (!text) {
+    el.className = 'ea-msg';
+    el.textContent = '';
+    return;
+  }
+  el.className = 'ea-msg ' + type;
+  el.textContent = text;
+}
+
+function updateWaGajiFormPreview() {
+  const startEl = document.getElementById('waInputStartDate');
+  const endEl = document.getElementById('waInputEndDate');
+  const activeEl = document.getElementById('waInputActive');
+  const startPrettyEl = document.getElementById('waStartDatePretty');
+  const endPrettyEl = document.getElementById('waEndDatePretty');
+  const summaryEl = document.getElementById('waFormLiveSummary');
+
+  const startVal = startEl ? String(startEl.value || '').trim() : '';
+  const endVal = endEl ? String(endEl.value || '').trim() : '';
+  const isActive = activeEl ? Boolean(activeEl.checked) : false;
+
+  if (startPrettyEl) {
+    startPrettyEl.textContent = startVal ? formatYmdToIndoFull(startVal) : 'Pilih tanggal mulai akses';
+  }
+  if (endPrettyEl) {
+    endPrettyEl.textContent = endVal ? formatYmdToIndoFull(endVal) : 'Pilih tanggal berakhir akses';
+  }
+  if (!summaryEl) return;
+
+  if (!startVal || !endVal) {
+    summaryEl.className = 'wa-live-summary';
+    summaryEl.innerHTML = 'Pilih <strong>Dari Tanggal</strong> dan <strong>Sampai Tanggal</strong> untuk melihat ringkasan jadwal akses.';
+    return;
+  }
+
+  if (endVal < startVal) {
+    summaryEl.className = 'wa-live-summary warn';
+    summaryEl.innerHTML = '&#x26A0; <strong>Rentang tanggal tidak valid:</strong> Sampai Tanggal tidak boleh lebih awal dari Dari Tanggal.';
+    return;
+  }
+
+  const days = diffDaysInclusiveYmd(startVal, endVal);
+  const todayYmd = (waGajiConfigData && waGajiConfigData.todayYmd) || getTodayYmdLocal();
+  const inRange = todayYmd >= startVal && todayYmd <= endVal;
+
+  if (!isActive) {
+    summaryEl.className = 'wa-live-summary warn';
+    summaryEl.innerHTML = 'Status <strong>NONAKTIF</strong> &bull; Rentang tersimpan <strong>' + escapeHtml(formatYmdToIndoFull(startVal)) + ' s/d ' + escapeHtml(formatYmdToIndoFull(endVal)) + '</strong> (' + days + ' hari), namun akses WhatsApp karyawan sedang ditutup.';
+  } else if (inRange) {
+    summaryEl.className = 'wa-live-summary ok';
+    summaryEl.innerHTML = '&#x2705; Status <strong>AKTIF &amp; TERBUKA HARI INI</strong> &bull; Karyawan dapat mengakses Laporan Gaji via WhatsApp selama <strong>' + days + ' hari</strong> (' + escapeHtml(formatYmdToIndoFull(startVal)) + ' s/d ' + escapeHtml(formatYmdToIndoFull(endVal)) + ').';
+  } else if (todayYmd < startVal) {
+    summaryEl.className = 'wa-live-summary';
+    summaryEl.innerHTML = '&#x1F552; Status <strong>TERJADWAL</strong> &bull; Akses WhatsApp akan terbuka mulai <strong>' + escapeHtml(formatYmdToIndoFull(startVal)) + '</strong> hingga <strong>' + escapeHtml(formatYmdToIndoFull(endVal)) + '</strong> (' + days + ' hari).';
+  } else {
+    summaryEl.className = 'wa-live-summary warn';
+    summaryEl.innerHTML = '&#x26A0; Status <strong>PERIODE BERAKHIR</strong> &bull; Rentang <strong>' + escapeHtml(formatYmdToIndoFull(startVal)) + ' s/d ' + escapeHtml(formatYmdToIndoFull(endVal)) + '</strong> sudah lewat dari hari ini (' + escapeHtml(formatYmdToIndoFull(todayYmd)) + ').';
+  }
+}
+
+function applyWaDatePreset(presetKey) {
+  const startEl = document.getElementById('waInputStartDate');
+  const endEl = document.getElementById('waInputEndDate');
+  const activeEl = document.getElementById('waInputActive');
+  if (!startEl || !endEl) return;
+
+  const now = new Date();
+  const toYmd = function (dt) {
+    return dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+  };
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let end = new Date(start.getTime());
+
+  if (presetKey === '3days') {
+    end.setDate(end.getDate() + 2);
+  } else if (presetKey === '7days') {
+    end.setDate(end.getDate() + 6);
+  } else if (presetKey === 'endofmonth') {
+    end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  }
+
+  startEl.value = toYmd(start);
+  endEl.value = toYmd(end);
+  if (activeEl) activeEl.checked = true;
+  updateWaGajiFormPreview();
+}
+
+function renderWaGajiActiveConfig(data) {
+  const d = data && typeof data === 'object' ? data : {};
+  const pill = document.getElementById('waConfigStatusPill');
+  const lastSyncEl = document.getElementById('waConfigLastSync');
+  const linkEl = document.getElementById('waOpenConfigSheetLink');
+  const hero = document.getElementById('waStatusHero');
+  const heroIcon = document.getElementById('waStatusHeroIcon');
+  const heroTitle = document.getElementById('waStatusHeroTitle');
+  const heroDesc = document.getElementById('waStatusHeroDesc');
+  const heroRange = document.getElementById('waStatusHeroRange');
+  const heroDays = document.getElementById('waStatusHeroDays');
+  const startEl = document.getElementById('waInputStartDate');
+  const endEl = document.getElementById('waInputEndDate');
+  const activeEl = document.getElementById('waInputActive');
+  const periodsBox = document.getElementById('waSyncedPeriodsBox');
+  const footLeft = document.getElementById('waStatusFooterLeft');
+  const footRight = document.getElementById('waStatusFooterRight');
+
+  const startYmd = String(d.startDate || '').trim();
+  const endYmd = String(d.endDate || '').trim();
+  const isActive = Boolean(d.isActive);
+  const todayYmd = String(d.todayYmd || getTodayYmdLocal()).trim();
+  const inRange = Boolean(startYmd && endYmd && todayYmd >= startYmd && todayYmd <= endYmd);
+  const isOpen = Boolean(isActive && inRange);
+
+  if (startEl) startEl.value = startYmd;
+  if (endEl) endEl.value = endYmd;
+  if (activeEl) activeEl.checked = isActive;
+  if (linkEl && d.configSpreadsheetUrl) linkEl.href = d.configSpreadsheetUrl;
+  if (lastSyncEl) {
+    lastSyncEl.textContent = 'Sheet: ' + (d.configSheetName || 'Aktif') + ' (Kode: ' + (d.featureCode || 'Gaji') + ') • Diperbarui: ' + (d.updatedAt || '-');
+  }
+
+  if (hero) {
+    hero.className = 'wa-status-hero ' + (isOpen ? 'is-open' : (isActive ? 'is-scheduled' : 'is-off'));
+  }
+  if (pill) {
+    if (isOpen) {
+      pill.className = 'kh-drive-pill ready';
+      pill.textContent = 'AKTIF • Dapat Diakses Hari Ini';
+    } else if (isActive) {
+      pill.className = 'kh-drive-pill idle';
+      pill.textContent = 'AKTIF • Di Luar Rentang Tanggal';
+    } else {
+      pill.className = 'kh-drive-pill warn';
+      pill.textContent = 'NONAKTIF • Akses Ditutup';
+    }
+  }
+  if (heroIcon) heroIcon.innerHTML = isOpen ? '&#x2705;' : (isActive ? '&#x1F552;' : '&#x1F6AB;');
+  if (heroTitle) {
+    heroTitle.textContent = isOpen
+      ? 'Akses Laporan Gaji WhatsApp Sedang Dibuka'
+      : (isActive ? 'Aktif — Menunggu / Di Luar Rentang Tanggal' : 'Akses Laporan Gaji WhatsApp Dinonaktifkan');
+  }
+  if (heroDesc) {
+    heroDesc.textContent = isOpen
+      ? 'Karyawan saat ini dapat mengirim perintah "gaji NIK/BULAN/TAHUN" ke WhatsApp Admin dan langsung menerima slip gaji.'
+      : (isActive
+        ? 'Checkbox Aktif dicentang, tetapi tanggal hari ini (' + formatYmdToIndoFull(todayYmd) + ') berada di luar rentang tanggal yang diatur.'
+        : 'Bot WhatsApp akan membalas bahwa fitur cek gaji sedang tidak aktif hingga Anda mengaktifkannya kembali.');
+  }
+  if (heroRange) {
+    heroRange.textContent = (startYmd && endYmd)
+      ? (formatYmdToIndoFull(startYmd) + ' s/d ' + formatYmdToIndoFull(endYmd))
+      : 'Belum diatur';
+  }
+  if (heroDays) {
+    if (startYmd && endYmd && endYmd >= startYmd) {
+      const totalDays = diffDaysInclusiveYmd(startYmd, endYmd);
+      heroDays.textContent = 'Durasi: ' + totalDays + ' hari • Hari ini: ' + formatYmdToIndoFull(todayYmd);
+    } else {
+      heroDays.textContent = 'Hari ini: ' + formatYmdToIndoFull(todayYmd);
+    }
+  }
+
+  if (periodsBox) {
+    const periods = Array.isArray(d.syncedPeriods) ? d.syncedPeriods : [];
+    if (periods.length === 0) {
+      periodsBox.innerHTML =
+        '<div style="padding:12px; border-radius:10px; background:#fffbeb; border:1px solid #fde68a; color:#92400e; font-size:12px; line-height:1.45;">'
+        + 'Belum ada data periode di sheet <strong>LaporanGajiWA</strong>. Buka menu <strong>Laporan Gaji Bulanan</strong> lalu klik <strong>Simpan Spreadsheet</strong> agar data gaji siap diakses lewat WhatsApp.'
+        + '</div>';
+    } else {
+      periodsBox.innerHTML = periods.map(function (p) {
+        return '<div class="wa-period-chip">'
+          + '<div><strong>' + escapeHtml(p.label || p.periode) + '</strong> <span style="color:#64748b;">(' + escapeHtml(p.periode) + ')</span></div>'
+          + '<span class="wa-period-count">' + escapeHtml(String(p.count || 0)) + ' karyawan</span>'
+          + '</div>';
+      }).join('');
+    }
+  }
+
+  if (footLeft) {
+    footLeft.textContent = 'Sheet Konfigurasi: ' + (d.configSheetName || 'Aktif') + ' (Kode: ' + (d.featureCode || 'Gaji') + ')';
+  }
+  if (footRight) {
+    footRight.textContent = 'LaporanGajiWA: ' + (Number(d.syncedTotalRows) || 0) + ' baris tersinkron' + (d.syncedLastUpdated ? (' • ' + d.syncedLastUpdated) : '');
+  }
+
+  updateWaGajiFormPreview();
+}
+
+function loadWaGajiActiveConfig(forceReload) {
+  if (!forceReload && waGajiConfigData) {
+    renderWaGajiActiveConfig(waGajiConfigData);
+    return;
+  }
+  if (waGajiConfigLoading) return;
+  waGajiConfigLoading = true;
+  const pill = document.getElementById('waConfigStatusPill');
+  if (pill) {
+    pill.className = 'kh-drive-pill idle';
+    pill.textContent = 'Memuat pengaturan...';
+  }
+  setWaConfigFormMsg('', '');
+
+  const onSuccess = function (res) {
+    waGajiConfigLoading = false;
+    if (!res || res.error) {
+      const msg = (res && res.error) ? res.error : 'Gagal membaca sheet Aktif.';
+      if (pill) {
+        pill.className = 'kh-drive-pill warn';
+        pill.textContent = 'Gagal Memuat';
+      }
+      setWaConfigFormMsg('err', msg);
+      return;
+    }
+    waGajiConfigData = res;
+    renderWaGajiActiveConfig(res);
+  };
+
+  const onFailure = function (err) {
+    waGajiConfigLoading = false;
+    const msg = (err && err.message) ? err.message : String(err);
+    if (pill) {
+      pill.className = 'kh-drive-pill warn';
+      pill.textContent = 'Error';
+    }
+    setWaConfigFormMsg('err', 'Gagal memuat pengaturan Waktu Aktif WA: ' + msg);
+  };
+
+  if (typeof google !== 'undefined' && google.script && google.script.run) {
+    google.script.run
+      .withSuccessHandler(onSuccess)
+      .withFailureHandler(onFailure)
+      .getWaGajiActiveConfig();
+    return;
+  }
+
+  const paramsObj = { api: 'waGajiConfig', _t: String(Date.now()) };
+  const params = new URLSearchParams(paramsObj);
+  const separator = API_URL.indexOf('?') === -1 ? '?' : '&';
+  fetch(API_URL + separator + params.toString(), { method: 'GET', redirect: 'follow' })
+    .then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    })
+    .catch(function () {
+      return fetchJsonp(API_URL, paramsObj);
+    })
+    .then(onSuccess)
+    .catch(onFailure);
+}
+
+function submitWaGajiActiveConfigForm(event) {
+  if (event && event.preventDefault) event.preventDefault();
+  const startEl = document.getElementById('waInputStartDate');
+  const endEl = document.getElementById('waInputEndDate');
+  const activeEl = document.getElementById('waInputActive');
+
+  const startDate = startEl ? String(startEl.value || '').trim() : '';
+  const endDate = endEl ? String(endEl.value || '').trim() : '';
+  const isActive = activeEl ? Boolean(activeEl.checked) : false;
+
+  if (!startDate || !endDate) {
+    setWaConfigFormMsg('err', 'Dari Tanggal dan Sampai Tanggal wajib diisi.');
+    return;
+  }
+  if (endDate < startDate) {
+    setWaConfigFormMsg('err', 'Sampai Tanggal tidak boleh lebih kecil dari Dari Tanggal.');
+    return;
+  }
+
+  const days = diffDaysInclusiveYmd(startDate, endDate);
+  const payload = {
+    startDate: startDate,
+    endDate: endDate,
+    isActive: isActive
+  };
+
+  showAppAlert({
+    type: 'confirm',
+    title: 'Simpan Waktu Aktif Laporan WA?',
+    text: 'Pengaturan ini akan langsung memperbarui jadwal akses Cek Gaji WhatsApp pada sheet Aktif (Kode: Gaji).',
+    summaryHtml:
+      '<div><span>Status Akses</span><strong>' + (isActive ? 'AKTIF' : 'NONAKTIF') + '</strong></div>'
+      + '<div><span>Dari Tanggal</span><strong>' + escapeHtml(formatYmdToIndoFull(startDate)) + '</strong></div>'
+      + '<div><span>Sampai Tanggal</span><strong>' + escapeHtml(formatYmdToIndoFull(endDate)) + '</strong></div>'
+      + '<div><span>Durasi</span><strong>' + days + ' Hari</strong></div>',
+    confirmText: 'Ya, Simpan',
+    cancelText: 'Batal',
+    onConfirm: function () {
+      executeSaveWaGajiActiveConfig(payload);
+    }
+  });
+}
+
+function executeSaveWaGajiActiveConfig(payload) {
+  const btn = document.getElementById('waSaveBtn');
+  if (btn) btn.disabled = true;
+  setWaConfigFormMsg('', '');
+  showAppAlert({
+    type: 'loading',
+    title: 'Menyimpan Waktu Aktif WA...',
+    text: 'Memperbarui tanggal aktif dan status pada sheet Aktif...'
+  });
+
+  const onSuccess = function (res) {
+    if (btn) btn.disabled = false;
+    if (!res || res.error) {
+      const msg = (res && res.error) ? res.error : 'Gagal menyimpan waktu aktif Laporan WA.';
+      appAlertLocked = false;
+      showAppAlert({ type: 'error', title: 'Gagal Menyimpan', text: msg });
+      setWaConfigFormMsg('err', msg);
+      return;
+    }
+    if (res.data) {
+      waGajiConfigData = res.data;
+      renderWaGajiActiveConfig(res.data);
+    }
+    setWaConfigFormMsg('ok', res.message || 'Waktu aktif Laporan WA berhasil disimpan.');
+    appAlertLocked = false;
+    showAppAlert({
+      type: 'success',
+      title: 'Waktu Aktif WA Tersimpan!',
+      text: res.message || 'Jadwal akses WhatsApp karyawan berhasil diperbarui.'
+    });
+  };
+
+  const onFailure = function (err) {
+    if (btn) btn.disabled = false;
+    const msg = (err && err.message) ? err.message : String(err);
+    appAlertLocked = false;
+    showAppAlert({ type: 'error', title: 'Gagal Menyimpan', text: msg });
+    setWaConfigFormMsg('err', msg);
+  };
+
+  if (typeof google !== 'undefined' && google.script && google.script.run) {
+    google.script.run
+      .withSuccessHandler(onSuccess)
+      .withFailureHandler(onFailure)
+      .saveWaGajiActiveConfig(payload);
+    return;
+  }
+
+  postKaryawanApi({ action: 'saveWaGajiConfig', data: payload })
     .then(onSuccess)
     .catch(onFailure);
 }
