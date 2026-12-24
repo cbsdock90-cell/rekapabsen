@@ -439,6 +439,14 @@
                 <select id="filterBulananMinggu" onchange="onBulananPeriodFilterChange()"></select>
               </div>
               <div class="field">
+                <label for="filterBulananStartDate">Dari Tanggal</label>
+                <input id="filterBulananStartDate" type="date" onchange="onBulananDateRangeFilterChange()" />
+              </div>
+              <div class="field">
+                <label for="filterBulananEndDate">Sampai Tanggal</label>
+                <input id="filterBulananEndDate" type="date" onchange="onBulananDateRangeFilterChange()" />
+              </div>
+              <div class="field">
                 <label for="filterBulananBagian">Bagian</label>
                 <select id="filterBulananBagian" onchange="renderBulananTableBody()">
                   <option value="">Semua Bagian</option>
@@ -460,7 +468,7 @@
             </div>
 
             <div class="actions-right">
-              <button class="btn" onclick="loadBulananData()" title="Muat ulang data terbaru">
+              <button class="btn" onclick="refreshBulananData()" title="Muat ulang data terbaru">
                 &#x21bb; Refresh
               </button>
               <button class="btn btn-primary" onclick="window.print()" title="Cetak atau Simpan ke PDF">

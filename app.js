@@ -1,5 +1,5 @@
 // Web App URL Google Apps Script (API JSON)
-const API_URL = 'https://script.google.com/macros/s/AKfycbyTq5kt-u5WeL7CBWhFjH97JmcZzTeJdIVl0EKPlxYQD4dtc7RjlMnqtKvjfvZfXJqS/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbzpSkvgUwyqvUUUfw2jVnQdthkpxKCim6KcpaoWv8pcAkrnJORMQTD6ImJ5q8PhsBII/exec';
 
 let currentData = null;
 let bulananData = null;
@@ -862,6 +862,19 @@ function renderBulananAll(data) {
 
   populateSelect('filterBulananBulan', data.filters.bulan.options, data.filters.bulan.value);
   populateSelect('filterBulananTahun', data.filters.tahun.options, data.filters.tahun.value);
+
+  const extractYmdFromDayTitle = function (title) {
+    const m = String(title || '').match(/(\d{2})-(\d{2})-(\d{4})/);
+    return m ? (m[3] + '-' + m[2] + '-' + m[1]) : '';
+  };
+  const startDateVal = (data.filters && data.filters.startDate)
+    || (Array.isArray(data.dayGroups) && data.dayGroups.length > 0 ? extractYmdFromDayTitle(data.dayGroups[0].title) : '');
+  const endDateVal = (data.filters && data.filters.endDate)
+    || (Array.isArray(data.dayGroups) && data.dayGroups.length > 0 ? extractYmdFromDayTitle(data.dayGroups[data.dayGroups.length - 1].title) : '');
+  const startDateEl = document.getElementById('filterBulananStartDate');
+  const endDateEl = document.getElementById('filterBulananEndDate');
+  if (startDateEl && startDateVal) startDateEl.value = startDateVal;
+  if (endDateEl && endDateVal) endDateEl.value = endDateVal;
 
   const mingguOpts = (data.filters && data.filters.minggu && data.filters.minggu.options) || [];
   const mingguVal = (data.filters && data.filters.minggu && data.filters.minggu.value) || '';
@@ -6845,6 +6858,7 @@ function renderKoreksiGajiBulananModal() {
   }
   const uangMakanAsli = isDailyMeal ? Math.round(hariMealAsli * rawUangMakan) : Math.round(rawUangMakan);
   const insentiveProyekAsli = salRow ? Math.round(Number(salRow.insentiveProyek) || 0) : 0;
+  const lemburAsli = calcLemburBulananNominal(gajiPokokAsli, jamLemburAsli);
 
   const koperasiAsli = salRow ? Math.round(Number(salRow.koperasi) || 0) : 0;
   const sumbanganAsli = salRow ? Math.round(Number(salRow.sumbangan) || 0) : 0;
@@ -6853,7 +6867,7 @@ function renderKoreksiGajiBulananModal() {
   const bonPinjamanAsli = salRow ? Math.round(Number(salRow.bonPinjaman) || 0) : 0;
   const potLainAsli = salRow ? Math.round(Number(salRow.potLain) || 0) : 0;
 
-  const gajiKotorAsli = gajiPokokAsli + tunjProyekAsli + tunjTransportAsli + tunjPensiunAsli + uangMakanAsli + insentiveProyekAsli;
+  const gajiKotorAsli = gajiPokokAsli + tunjProyekAsli + tunjTransportAsli + tunjPensiunAsli + uangMakanAsli + lemburAsli + insentiveProyekAsli;
   const totPotonganAsli = koperasiAsli + sumbanganAsli + bpjsTkAsli + bpjsKesAsli + bonPinjamanAsli + potLainAsli;
   const gajiBersihAsli = gajiKotorAsli - totPotonganAsli;
 
@@ -6862,10 +6876,11 @@ function renderKoreksiGajiBulananModal() {
 
   const jamLemburInit = savedKor ? (Number(savedKor.jamLemburKoreksi) || 0) : jamLemburAsli;
   const hariMealInit = savedKor ? (Number(savedKor.hariMealKoreksi) || 0) : hariMealAsli;
-  const uangMakanInit = savedKor ? Math.round(Number(savedKor.uangMakan) || 0) : uangMakanAsli;
+  const uangMakanInit = uangMakanAsli;
   const masukFeeInit = savedKor ? Math.round(Number(savedKor.masukFee) || 0) : 0;
   const masukBonusInit = savedKor ? Math.round(Number(savedKor.masukBonus) || 0) : 0;
-  const masukLemburInit = savedKor ? Math.round(Number(savedKor.masukLembur !== undefined ? savedKor.masukLembur : savedKor.lembur) || 0) : 0;
+  const savedMasukLemburVal = savedKor ? Math.round(Number(savedKor.masukLembur !== undefined ? savedKor.masukLembur : savedKor.lembur) || 0) : 0;
+  const masukLemburInit = (savedKor && savedMasukLemburVal > 0) ? savedMasukLemburVal : calcLemburBulananNominal(gajiPokokAsli, jamLemburInit);
   const masukLainnyaInit = savedKor ? Math.round(Number(savedKor.masukLainnya) || 0) : 0;
 
   const koperasiInit = savedKor ? Math.round(Number(savedKor.koperasi) || 0) : koperasiAsli;
@@ -6939,10 +6954,10 @@ function renderKoreksiGajiBulananModal() {
     + '        <div class="kh-input-card">'
     + '          <label for="kbEditJamLembur"><span>Jam Lembur</span><span style="font-size:11px; color:#2563eb;">Dapat Dikoreksi</span></label>'
     + '          <div class="kh-input-row">'
-    + '            <input id="kbEditJamLembur" type="number" step="any" min="0" required value="' + escapeHtml(String(jamLemburInit)) + '" oninput="recalcKoreksiGajiBulananPreview()" onchange="recalcKoreksiGajiBulananPreview()" />'
+    + '            <input id="kbEditJamLembur" type="number" step="any" min="0" required value="' + escapeHtml(String(jamLemburInit)) + '" oninput="onKoreksiBulananJamLemburInput()" onchange="onKoreksiBulananJamLemburInput()" />'
     + '            <span class="kh-input-unit">Jam</span>'
     + '          </div>'
-    + '          <div class="kh-input-meta"><span>Asli: <strong>' + escapeHtml(formatNumIndo(jamLemburAsli)) + ' Jam</strong></span><span>Nominal: <strong>Isi di kolom 3. Lembur</strong></span></div>'
+    + '          <div class="kh-input-meta"><span>Asli: <strong>' + escapeHtml(formatNumIndo(jamLemburAsli)) + ' Jam</strong></span><span>Rumus: <strong>(GP / 26) / 8 &times; Jam</strong></span></div>'
     + '        </div>'
     + '        <div class="kh-input-card">'
     + '          <label for="kbEditHariMeal"><span>Hari Meal</span><span style="font-size:11px; color:#2563eb;">Dapat Dikoreksi</span></label>'
@@ -6950,7 +6965,7 @@ function renderKoreksiGajiBulananModal() {
     + '            <input id="kbEditHariMeal" type="number" step="any" min="0" required value="' + escapeHtml(String(hariMealInit)) + '" oninput="onKoreksiBulananHariMealInput()" onchange="onKoreksiBulananHariMealInput()" />'
     + '            <span class="kh-input-unit">Hari</span>'
     + '          </div>'
-    + '          <div class="kh-input-meta"><span>Asli: <strong>' + escapeHtml(formatNumIndo(hariMealAsli)) + ' Hari</strong></span><span>' + (tarifMealPerHari > 0 ? ('Tarif Meal: <strong>' + escapeHtml(formatRupiah(tarifMealPerHari)) + ' / hari</strong>') : 'Uang Makan: <strong>Rp 0</strong>') + '</span></div>'
+    + '          <div class="kh-input-meta"><span>Asli: <strong>' + escapeHtml(formatNumIndo(hariMealAsli)) + ' Hari</strong></span><span>Uang Makan: <strong>' + escapeHtml(formatRupiah(uangMakanAsli)) + ' (Tetap)</strong></span></div>'
     + '        </div>'
     + buildKoreksiAttendanceInputCardsHtml('kb', stats, kbAtt)
     + '      </div>'
@@ -7018,15 +7033,28 @@ function renderKoreksiGajiBulananModal() {
   recalcKoreksiGajiBulananPreview();
 }
 
+function calcLemburBulananNominal(gajiPokok, jamLembur) {
+  const gp = Math.max(0, Number(gajiPokok) || 0);
+  const jl = Math.max(0, Number(jamLembur) || 0);
+  if (gp <= 0 || jl <= 0) return 0;
+  return Math.round(((gp / 26) / 8) * jl);
+}
+
+function onKoreksiBulananJamLemburInput() {
+  if (activeKoreksiBulananCtx) {
+    const jlEl = document.getElementById('kbEditJamLembur');
+    const lemburEl = document.getElementById('kbMasukLembur');
+    const jl = jlEl ? Math.max(0, Number(jlEl.value) || 0) : 0;
+    if (lemburEl) {
+      lemburEl.value = String(calcLemburBulananNominal(activeKoreksiBulananCtx.gajiPokokAsli, jl));
+    }
+  }
+  recalcKoreksiGajiBulananPreview();
+}
+
 function onKoreksiBulananHariMealInput() {
   if (activeKoreksiBulananCtx) {
-    const hmEl = document.getElementById('kbEditHariMeal');
-    const hm = hmEl ? Math.max(0, Number(hmEl.value) || 0) : 0;
-    if (activeKoreksiBulananCtx.tarifMealPerHari > 0) {
-      activeKoreksiBulananCtx.uangMakanCurrent = (hm === activeKoreksiBulananCtx.hariMealAsli)
-        ? activeKoreksiBulananCtx.uangMakanAsli
-        : Math.round(hm * activeKoreksiBulananCtx.tarifMealPerHari);
-    }
+    activeKoreksiBulananCtx.uangMakanCurrent = activeKoreksiBulananCtx.uangMakanAsli;
   }
   recalcKoreksiGajiBulananPreview();
 }
@@ -7047,7 +7075,7 @@ function readKoreksiBulananFormValues() {
   const tunjProyek = Math.round(Number(ctx.tunjProyekAsli) || 0);
   const tunjTransport = Math.round(Number(ctx.tunjTransportAsli) || 0);
   const tunjPensiun = Math.round(Number(ctx.tunjPensiunAsli) || 0);
-  const uangMakan = Math.round(Number(ctx.uangMakanCurrent !== undefined ? ctx.uangMakanCurrent : ctx.uangMakanAsli) || 0);
+  const uangMakan = Math.round(Number(ctx.uangMakanAsli) || 0);
   const insentiveProyek = Math.round(Number(ctx.insentiveProyekAsli) || 0);
   const subtotalGajiTetap = gajiPokok + tunjProyek + tunjTransport + tunjPensiun + uangMakan + insentiveProyek;
 
@@ -7677,6 +7705,7 @@ function buildComputedLaporanBulananRows() {
     const kbKey = buildKoreksiBulananKey(empRef.nik, getActiveBulananPeriodInfo());
     const kbAtt = resolveKoreksiAttendanceValues('bulanan', kbKey, savedKor, empStats);
 
+    const hariMealAsli = hariMeal;
     if (savedKor) {
       jamLembur = Math.round((Number(savedKor.jamLemburKoreksi) || 0) * 100) / 100;
       hariMeal = Number(savedKor.hariMealKoreksi) || 0;
@@ -7689,24 +7718,24 @@ function buildComputedLaporanBulananRows() {
 
     const rawUangMakan = Number(sal.uangMakan) || 0;
     let uangMakan = 0;
-    if (savedKor) {
-      uangMakan = Math.round(Number(savedKor.uangMakan) || 0);
-    } else if (rawUangMakan > 0) {
+    if (rawUangMakan > 0) {
       if (makanMode === 'daily') {
-        uangMakan = Math.round(hariMeal * rawUangMakan);
+        uangMakan = Math.round(hariMealAsli * rawUangMakan);
       } else if (makanMode === 'flat') {
         uangMakan = Math.round(rawUangMakan);
       } else {
         if (makanHint === 'daily' || rawUangMakan <= 150000) {
-          uangMakan = Math.round(hariMeal * rawUangMakan);
+          uangMakan = Math.round(hariMealAsli * rawUangMakan);
         } else {
           uangMakan = Math.round(rawUangMakan);
         }
       }
     }
 
-    // Kolom Lembur (Rp) & Insentive Proyek (termasuk tambahan Pemasukan dari Koreksi Gaji Bulanan)
-    const lembur = savedKor ? Math.round(Number(savedKor.masukLembur !== undefined ? savedKor.masukLembur : savedKor.lembur) || 0) : 0;
+    // Kolom Lembur (Rp): rumus otomatis (Gaji Pokok / 26) / 8 * Jam Lembur (atau nilai koreksi jika diisi manual > 0)
+    const lemburAuto = calcLemburBulananNominal(gajiPokok, jamLembur);
+    const savedLemburVal = savedKor ? Math.round(Number(savedKor.masukLembur !== undefined ? savedKor.masukLembur : savedKor.lembur) || 0) : 0;
+    const lembur = (savedKor && savedLemburVal > 0) ? savedLemburVal : lemburAuto;
     const extraPemasukan = savedKor
       ? (Math.round(Number(savedKor.masukFee) || 0) + Math.round(Number(savedKor.masukBonus) || 0) + Math.round(Number(savedKor.masukLainnya) || 0))
       : 0;
@@ -9473,6 +9502,8 @@ function loadBulananData(filterParams) {
     if (filterParams.bulan) paramsObj.bulan = filterParams.bulan;
     if (filterParams.tahun) paramsObj.tahun = filterParams.tahun;
     if (filterParams.minggu) paramsObj.minggu = filterParams.minggu;
+    if (filterParams.startDate) paramsObj.startDate = filterParams.startDate;
+    if (filterParams.endDate) paramsObj.endDate = filterParams.endDate;
   }
 
   const params = new URLSearchParams(paramsObj);
@@ -9507,6 +9538,50 @@ function onBulananPeriodFilterChange() {
   const mingguWrap = document.getElementById('filterBulananMingguWrap');
   const minggu = (mingguEl && mingguWrap && mingguWrap.style.display !== 'none') ? mingguEl.value : '';
   loadBulananData({ bulan: bulan, tahun: tahun, minggu: minggu });
+}
+
+function onBulananDateRangeFilterChange() {
+  const startEl = document.getElementById('filterBulananStartDate');
+  const endEl = document.getElementById('filterBulananEndDate');
+  let startDate = startEl ? String(startEl.value || '').trim() : '';
+  let endDate = endEl ? String(endEl.value || '').trim() : '';
+  if (!startDate && !endDate) {
+    onBulananPeriodFilterChange();
+    return;
+  }
+  if (startDate && !endDate) {
+    endDate = startDate;
+    if (endEl) endEl.value = endDate;
+  } else if (!startDate && endDate) {
+    startDate = endDate;
+    if (startEl) startEl.value = startDate;
+  }
+  if (startDate > endDate) {
+    const tmp = startDate;
+    startDate = endDate;
+    endDate = tmp;
+    if (startEl) startEl.value = startDate;
+    if (endEl) endEl.value = endDate;
+  }
+  loadBulananData({ startDate: startDate, endDate: endDate });
+}
+
+function refreshBulananData() {
+  const startEl = document.getElementById('filterBulananStartDate');
+  const endEl = document.getElementById('filterBulananEndDate');
+  const startDate = startEl ? String(startEl.value || '').trim() : '';
+  const endDate = endEl ? String(endEl.value || '').trim() : '';
+  if (startDate && endDate) {
+    loadBulananData({ startDate: startDate, endDate: endDate });
+    return;
+  }
+  const bulanEl = document.getElementById('filterBulananBulan');
+  const tahunEl = document.getElementById('filterBulananTahun');
+  if (bulanEl && bulanEl.value && tahunEl && tahunEl.value) {
+    onBulananPeriodFilterChange();
+    return;
+  }
+  loadBulananData();
 }
 
 /* ==================== LOGIN & MANAJEMEN PENGGUNA ==================== */
