@@ -1,5 +1,5 @@
 // Web App URL Google Apps Script (API JSON)
-const API_URL = 'https://script.google.com/macros/s/AKfycbzpSkvgUwyqvUUUfw2jVnQdthkpxKCim6KcpaoWv8pcAkrnJORMQTD6ImJ5q8PhsBII/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbwPDMqAB4PFCiZYc-h8DKLdcL_TSghbp3YT_VGzvgUzy8_huTOKaG_BvJ84VoSjdnE/exec';
 
 let currentData = null;
 let bulananData = null;
@@ -60,6 +60,7 @@ const ALL_MENU_ITEMS = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'data-karyawan', label: 'Data Karyawan' },
   { id: 'gaji-bulanan', label: 'Gaji Karyawan Bulanan' },
+  { id: 'gaji-bulanan-edit', label: 'Tombol Edit Gaji Bulanan' },
   { id: 'gaji-harian', label: 'Gaji Karyawan Harian' },
   { id: 'gaji-harian-edit', label: 'Tombol Edit Gaji Harian' },
   { id: 'gaji-direksi', label: 'Gaji Direktur Dan Direksi' },
@@ -6227,11 +6228,18 @@ function renderGajiBulananGrid() {
     return;
   }
 
+  const canEditGajiBulanan = hasMenuAccess('gaji-bulanan-edit');
   grid.innerHTML = filtered.map(function (item) {
     const r = item.row;
     const statusLabel = r.status || 'BULANAN';
     const statusCls = getStatusPillClass(r.status);
     const subLine = 'NIK: ' + (r.nik || '-') + ' \u2022 ' + (r.bagian || '-');
+
+    const gajiBtnHtml = canEditGajiBulanan
+      ? '<button class="emp-btn emp-btn-gaji" onclick="openGajiBulananEditModal(' + item.idx + ')">'
+      + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg>'
+      + 'Gaji</button>'
+      : '';
 
     return '<article class="emp-card">'
       + '<div class="emp-card-head" style="cursor:pointer;" title="Klik untuk melihat profil &amp; data gaji bulanan" onclick="openGajiBulananViewModal(' + item.idx + ')">'
@@ -6251,9 +6259,7 @@ function renderGajiBulananGrid() {
       + '<button class="emp-btn emp-btn-view" onclick="openGajiBulananViewModal(' + item.idx + ')">'
       + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>'
       + 'Lihat</button>'
-      + '<button class="emp-btn emp-btn-gaji" onclick="openGajiBulananEditModal(' + item.idx + ')">'
-      + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg>'
-      + 'Gaji</button>'
+      + gajiBtnHtml
       + '</div>'
       + '</article>';
   }).join('');
@@ -6438,6 +6444,7 @@ function onGajiBulananEnterNav(event, currentInp) {
 }
 
 function openGajiBulananEditModal(karyawanIdx) {
+  if (!hasMenuAccess('gaji-bulanan-edit')) return;
   if (!karyawanData || !karyawanData.rows[karyawanIdx]) return;
   activeGajiBulananEditEmpIdx = karyawanIdx;
   const emp = karyawanData.rows[karyawanIdx];
@@ -9741,7 +9748,7 @@ function applyMenuPreset(preset) {
   if (preset === 'all') {
     list = ALL_MENU_ITEMS.map(m => m.id);
   } else if (preset === 'hrd') {
-    list = ['dashboard', 'data-karyawan', 'absen-bulanan', 'absen-harian', 'edit-absen', 'gaji-bulanan', 'gaji-harian', 'gaji-harian-edit', 'gaji-direksi', 'laporan-bulanan', 'laporan-harian'];
+    list = ['dashboard', 'data-karyawan', 'absen-bulanan', 'absen-harian', 'edit-absen', 'gaji-bulanan', 'gaji-bulanan-edit', 'gaji-harian', 'gaji-harian-edit', 'gaji-direksi', 'laporan-bulanan', 'laporan-harian'];
   } else if (preset === 'user') {
     list = ['dashboard', 'absen-harian', 'absen-bulanan'];
   }
