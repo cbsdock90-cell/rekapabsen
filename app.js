@@ -1,5 +1,5 @@
 // Web App URL Google Apps Script (API JSON)
-const API_URL = 'https://script.google.com/macros/s/AKfycbwPDMqAB4PFCiZYc-h8DKLdcL_TSghbp3YT_VGzvgUzy8_huTOKaG_BvJ84VoSjdnE/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbxVi_r90UUXf_sZtczio4l82aZYWKsnlG4H-LDBP7c6bH8uf9HsX_K9-qODo7q_Q0Av/exec';
 
 let currentData = null;
 let bulananData = null;
@@ -6881,13 +6881,23 @@ function renderKoreksiGajiBulananModal() {
   const kbKey = buildKoreksiBulananKey(emp.nik, period);
   const kbAtt = resolveKoreksiAttendanceValues('bulanan', kbKey, savedKor, stats);
 
-  const jamLemburInit = savedKor ? (Number(savedKor.jamLemburKoreksi) || 0) : jamLemburAsli;
-  const hariMealInit = savedKor ? (Number(savedKor.hariMealKoreksi) || 0) : hariMealAsli;
+  const isCustomDateRange = isCustomBulananDateRangeActive();
+  const korEditedJamLembur = Boolean(
+    savedKor && Math.abs((Number(savedKor.jamLemburKoreksi) || 0) - (Number(savedKor.jamLemburAsli) || 0)) > 0.0001
+  );
+  const korEditedHariMeal = Boolean(
+    savedKor && Math.abs((Number(savedKor.hariMealKoreksi) || 0) - (Number(savedKor.hariMealAsli) || 0)) > 0.0001
+  );
+
+  const jamLemburInit = (savedKor && !isCustomDateRange && korEditedJamLembur) ? (Number(savedKor.jamLemburKoreksi) || 0) : jamLemburAsli;
+  const hariMealInit = (savedKor && !isCustomDateRange && korEditedHariMeal) ? (Number(savedKor.hariMealKoreksi) || 0) : hariMealAsli;
   const uangMakanInit = uangMakanAsli;
   const masukFeeInit = savedKor ? Math.round(Number(savedKor.masukFee) || 0) : 0;
   const masukBonusInit = savedKor ? Math.round(Number(savedKor.masukBonus) || 0) : 0;
   const savedMasukLemburVal = savedKor ? Math.round(Number(savedKor.masukLembur !== undefined ? savedKor.masukLembur : savedKor.lembur) || 0) : 0;
-  const masukLemburInit = (savedKor && savedMasukLemburVal > 0) ? savedMasukLemburVal : calcLemburBulananNominal(gajiPokokAsli, jamLemburInit);
+  const savedLemburAsliAuto = savedKor ? calcLemburBulananNominal(gajiPokokAsli, Number(savedKor.jamLemburAsli) || 0) : 0;
+  const korEditedLemburNominal = Boolean(savedKor && savedMasukLemburVal > 0 && (korEditedJamLembur || savedMasukLemburVal !== savedLemburAsliAuto));
+  const masukLemburInit = (!isCustomDateRange && korEditedLemburNominal) ? savedMasukLemburVal : calcLemburBulananNominal(gajiPokokAsli, jamLemburInit);
   const masukLainnyaInit = savedKor ? Math.round(Number(savedKor.masukLainnya) || 0) : 0;
 
   const koperasiInit = savedKor ? Math.round(Number(savedKor.koperasi) || 0) : koperasiAsli;
@@ -7514,17 +7524,31 @@ function formatTanggalPembayaranIndo(ymdStr, fallbackBulan, fallbackTahun) {
 function syncLaporanBulananPeriodFiltersFromBulananData() {
   const bulanSel = document.getElementById('filterLaporanBulananBulan');
   const tahunSel = document.getElementById('filterLaporanBulananTahun');
+  const startDateEl = document.getElementById('filterLaporanBulananStartDate');
+  const endDateEl = document.getElementById('filterLaporanBulananEndDate');
   const tglInp = document.getElementById('lgbTanggalPembayaran');
   if (!bulanSel || !tahunSel) return;
 
   let activeBulan = '';
   let activeTahun = '';
 
+  const extractYmdFromDayTitle = function (title) {
+    const m = String(title || '').match(/(\d{2})-(\d{2})-(\d{4})/);
+    return m ? (m[3] + '-' + m[2] + '-' + m[1]) : '';
+  };
+
   if (bulananData && bulananData.filters) {
     populateSelect('filterLaporanBulananBulan', bulananData.filters.bulan.options, bulananData.filters.bulan.value);
     populateSelect('filterLaporanBulananTahun', bulananData.filters.tahun.options, bulananData.filters.tahun.value);
     activeBulan = bulananData.filters.bulan.value || '';
     activeTahun = bulananData.filters.tahun.value || '';
+
+    const startDateVal = (bulananData.filters && bulananData.filters.startDate)
+      || (Array.isArray(bulananData.dayGroups) && bulananData.dayGroups.length > 0 ? extractYmdFromDayTitle(bulananData.dayGroups[0].title) : '');
+    const endDateVal = (bulananData.filters && bulananData.filters.endDate)
+      || (Array.isArray(bulananData.dayGroups) && bulananData.dayGroups.length > 0 ? extractYmdFromDayTitle(bulananData.dayGroups[bulananData.dayGroups.length - 1].title) : '');
+    if (startDateEl && startDateVal) startDateEl.value = startDateVal;
+    if (endDateEl && endDateVal) endDateEl.value = endDateVal;
   } else if (bulanSel.options.length === 0) {
     const now = new Date();
     activeBulan = BULAN_INDO[now.getMonth()];
@@ -7534,6 +7558,17 @@ function syncLaporanBulananPeriodFiltersFromBulananData() {
   } else {
     activeBulan = bulanSel.value;
     activeTahun = tahunSel.value;
+  }
+
+  if (startDateEl && !startDateEl.value && endDateEl && !endDateEl.value && activeBulan && activeTahun) {
+    const mIdx = BULAN_INDO.findIndex(function (b) { return b.toLowerCase() === String(activeBulan).toLowerCase(); });
+    const yrNum = parseInt(activeTahun, 10);
+    if (mIdx >= 0 && !isNaN(yrNum)) {
+      const mm = String(mIdx + 1).padStart(2, '0');
+      const lastDay = new Date(yrNum, mIdx + 1, 0).getDate();
+      startDateEl.value = yrNum + '-' + mm + '-01';
+      endDateEl.value = yrNum + '-' + mm + '-' + String(lastDay).padStart(2, '0');
+    }
   }
 
   if (tglInp && (!lgbTanggalPembayaranManual || !tglInp.value)) {
@@ -7558,6 +7593,23 @@ function formatLgbAttCell(val) {
   if (!n || n <= 0) return '';
   const rounded = Math.round(n * 100) / 100;
   return formatNumIndo(rounded);
+}
+
+function isCustomBulananDateRangeActive() {
+  if (!bulananData || !bulananData.filters) return false;
+  const startVal = String(bulananData.filters.startDate || '').trim();
+  const endVal = String(bulananData.filters.endDate || '').trim();
+  const bulanVal = String((bulananData.filters.bulan && bulananData.filters.bulan.value) || '').trim();
+  const tahunVal = String((bulananData.filters.tahun && bulananData.filters.tahun.value) || '').trim();
+  if (!startVal || !endVal || !bulanVal || !tahunVal) return false;
+  const mIdx = BULAN_INDO.findIndex(function (b) { return b.toLowerCase() === bulanVal.toLowerCase(); });
+  const yrNum = parseInt(tahunVal, 10);
+  if (mIdx < 0 || isNaN(yrNum)) return false;
+  const mm = String(mIdx + 1).padStart(2, '0');
+  const lastDay = new Date(yrNum, mIdx + 1, 0).getDate();
+  const fullStart = yrNum + '-' + mm + '-01';
+  const fullEnd = yrNum + '-' + mm + '-' + String(lastDay).padStart(2, '0');
+  return startVal !== fullStart || endVal !== fullEnd;
 }
 
 function buildComputedLaporanBulananRows() {
@@ -7711,11 +7763,22 @@ function buildComputedLaporanBulananRows() {
     const savedKor = getSavedKoreksiGajiBulananForEmployee(empRef);
     const kbKey = buildKoreksiBulananKey(empRef.nik, getActiveBulananPeriodInfo());
     const kbAtt = resolveKoreksiAttendanceValues('bulanan', kbKey, savedKor, empStats);
+    const isCustomDateRange = isCustomBulananDateRangeActive();
 
     const hariMealAsli = hariMeal;
-    if (savedKor) {
-      jamLembur = Math.round((Number(savedKor.jamLemburKoreksi) || 0) * 100) / 100;
-      hariMeal = Number(savedKor.hariMealKoreksi) || 0;
+    const korEditedJamLembur = Boolean(
+      savedKor && Math.abs((Number(savedKor.jamLemburKoreksi) || 0) - (Number(savedKor.jamLemburAsli) || 0)) > 0.0001
+    );
+    const korEditedHariMeal = Boolean(
+      savedKor && Math.abs((Number(savedKor.hariMealKoreksi) || 0) - (Number(savedKor.hariMealAsli) || 0)) > 0.0001
+    );
+    if (savedKor && !isCustomDateRange) {
+      if (korEditedJamLembur) {
+        jamLembur = Math.round((Number(savedKor.jamLemburKoreksi) || 0) * 100) / 100;
+      }
+      if (korEditedHariMeal) {
+        hariMeal = Number(savedKor.hariMealKoreksi) || 0;
+      }
     }
 
     const gajiPokok = savedKor ? Math.round(Number(savedKor.gajiPokok) || 0) : Math.round(Number(sal.gajiPokok) || 0);
@@ -7739,10 +7802,12 @@ function buildComputedLaporanBulananRows() {
       }
     }
 
-    // Kolom Lembur (Rp): rumus otomatis (Gaji Pokok / 26) / 8 * Jam Lembur (atau nilai koreksi jika diisi manual > 0)
+    // Kolom Lembur (Rp): rumus otomatis (Gaji Pokok / 26) / 8 * Jam Lembur (saat rentang tanggal kustom selalu mengikuti database)
     const lemburAuto = calcLemburBulananNominal(gajiPokok, jamLembur);
     const savedLemburVal = savedKor ? Math.round(Number(savedKor.masukLembur !== undefined ? savedKor.masukLembur : savedKor.lembur) || 0) : 0;
-    const lembur = (savedKor && savedLemburVal > 0) ? savedLemburVal : lemburAuto;
+    const savedLemburAsliAuto = savedKor ? calcLemburBulananNominal(gajiPokok, Number(savedKor.jamLemburAsli) || 0) : 0;
+    const korEditedLemburNominal = Boolean(savedKor && savedLemburVal > 0 && (korEditedJamLembur || savedLemburVal !== savedLemburAsliAuto));
+    const lembur = (!isCustomDateRange && korEditedLemburNominal) ? savedLemburVal : lemburAuto;
     const extraPemasukan = savedKor
       ? (Math.round(Number(savedKor.masukFee) || 0) + Math.round(Number(savedKor.masukBonus) || 0) + Math.round(Number(savedKor.masukLainnya) || 0))
       : 0;
@@ -7758,6 +7823,11 @@ function buildComputedLaporanBulananRows() {
     const totPotongan = koperasi + sumbangan + bpjsTk + bpjsKes + bonPinjaman + potLain;
     const gajiBersih = gajiKotor - totPotongan;
 
+    const izinVal = isCustomDateRange ? (Number(empStats && empStats.izinHari) || 0) : kbAtt.izinInit;
+    const sakitVal = isCustomDateRange ? (Number(empStats && empStats.sakitHari) || 0) : kbAtt.sakitInit;
+    const alpaVal = isCustomDateRange ? (Number(empStats && empStats.alphaHari) || 0) : kbAtt.alpaInit;
+    const terlambatVal = isCustomDateRange ? Math.max(0, Math.round(Number(empStats && empStats.telatMenit) || 0)) : kbAtt.terlambatInit;
+
     return {
       idNik: empRef.nik,
       nik: displayNikKtp,
@@ -7766,10 +7836,10 @@ function buildComputedLaporanBulananRows() {
       bagian: bagian,
       jamLembur: jamLembur,
       hariMeal: hariMeal,
-      izin: kbAtt.izinInit,
-      sakit: kbAtt.sakitInit,
-      alpa: kbAtt.alpaInit,
-      terlambat: kbAtt.terlambatInit,
+      izin: izinVal,
+      sakit: sakitVal,
+      alpa: alpaVal,
+      terlambat: terlambatVal,
       gajiPokok: gajiPokok,
       tunjProyek: tunjProyek,
       tunjTransport: tunjTransport,
@@ -8012,7 +8082,14 @@ function getLgbCurrentPeriodKey() {
   const now = new Date();
   const bulan = (document.getElementById('filterLaporanBulananBulan') && document.getElementById('filterLaporanBulananBulan').value) || BULAN_INDO[now.getMonth()];
   const tahun = (document.getElementById('filterLaporanBulananTahun') && document.getElementById('filterLaporanBulananTahun').value) || String(now.getFullYear());
-  return [String(bulan).trim().toLowerCase(), String(tahun).trim().toLowerCase()].join('|');
+  const startDate = (document.getElementById('filterLaporanBulananStartDate') && document.getElementById('filterLaporanBulananStartDate').value) || '';
+  const endDate = (document.getElementById('filterLaporanBulananEndDate') && document.getElementById('filterLaporanBulananEndDate').value) || '';
+  return [
+    String(bulan).trim().toLowerCase(),
+    String(tahun).trim().toLowerCase(),
+    String(startDate).trim(),
+    String(endDate).trim()
+  ].join('|');
 }
 
 function updateLaporanBulananPrintBtnVisibility() {
@@ -8153,7 +8230,9 @@ function renderLaporanGajiBulananTable() {
     + '<td class="c-num b-right">' + escapeHtml(formatLgbCurrencyCell(t.gajiBersih)) + '</td>'
     + '</tr>';
 
-  const absenStatus = bulananData ? ('DtAbsen ' + [bulanVal, tahunVal].filter(Boolean).join(' ')) : 'Memuat DtAbsen...';
+  const absenStatus = bulananData
+    ? (bulananData.subtitle ? ('DtAbsen (' + bulananData.subtitle + ')') : ('DtAbsen ' + [bulanVal, tahunVal].filter(Boolean).join(' ')))
+    : 'Memuat DtAbsen...';
   const direksiSrcStatus = gajiDireksiMasterError ? ('\u26A0 GJDireksi (' + gajiDireksiMasterError + ')') : 'GJDireksi';
   if (cntEl) {
     cntEl.textContent = computed.direksiCount > 0
@@ -8177,14 +8256,48 @@ function onLaporanBulananPeriodFilterChange() {
   loadBulananData({ bulan: bulan, tahun: tahun });
 }
 
+function onLaporanBulananDateRangeFilterChange() {
+  updateLaporanBulananPrintBtnVisibility();
+  const startEl = document.getElementById('filterLaporanBulananStartDate');
+  const endEl = document.getElementById('filterLaporanBulananEndDate');
+  let startDate = startEl ? String(startEl.value || '').trim() : '';
+  let endDate = endEl ? String(endEl.value || '').trim() : '';
+  if (!startDate && !endDate) {
+    onLaporanBulananPeriodFilterChange();
+    return;
+  }
+  if (startDate && !endDate) {
+    endDate = startDate;
+    if (endEl) endEl.value = endDate;
+  } else if (!startDate && endDate) {
+    startDate = endDate;
+    if (startEl) startEl.value = startDate;
+  }
+  if (startDate > endDate) {
+    const tmp = startDate;
+    startDate = endDate;
+    endDate = tmp;
+    if (startEl) startEl.value = startDate;
+    if (endEl) endEl.value = endDate;
+  }
+  loadBulananData({ startDate: startDate, endDate: endDate });
+}
+
 function refreshLaporanBulananData() {
   lgbSavedSpreadsheetKey = '';
   updateLaporanBulananPrintBtnVisibility();
+  const startEl = document.getElementById('filterLaporanBulananStartDate');
+  const endEl = document.getElementById('filterLaporanBulananEndDate');
+  const startDate = startEl ? String(startEl.value || '').trim() : '';
+  const endDate = endEl ? String(endEl.value || '').trim() : '';
   const bulanEl = document.getElementById('filterLaporanBulananBulan');
   const tahunEl = document.getElementById('filterLaporanBulananTahun');
-  const filterParams = (bulanEl && bulanEl.value)
-    ? { bulan: bulanEl.value, tahun: tahunEl.value }
-    : null;
+  let filterParams = null;
+  if (startDate && endDate) {
+    filterParams = { startDate: startDate, endDate: endDate };
+  } else if (bulanEl && bulanEl.value) {
+    filterParams = { bulan: bulanEl.value, tahun: tahunEl ? tahunEl.value : '' };
+  }
   loadPerusahaanData(true);
   loadKaryawanData(false);
   loadGajiBulananMaster(true);
@@ -8257,10 +8370,15 @@ function saveLaporanGajiBulananToSpreadsheet() {
   const monthlyFilePreview = 'Laporan Gaji Bulanan Bulan ' + targetBulan + ' ' + targetTahun;
   const sheetNamePreview = getTodayLaporanSheetNamePreview();
 
+  const startDateVal = (document.getElementById('filterLaporanBulananStartDate') && document.getElementById('filterLaporanBulananStartDate').value) || '';
+  const endDateVal = (document.getElementById('filterLaporanBulananEndDate') && document.getElementById('filterLaporanBulananEndDate').value) || '';
+
   const payload = {
     folderInput: folderInput,
     bulan: targetBulan,
     tahun: targetTahun,
+    startDate: startDateVal,
+    endDate: endDateVal,
     gajiBulanLabel: targetBulan + ' ' + targetTahun,
     tanggalPembayaran: tanggalPembayaran,
     companyTitle: companyTitle,
@@ -8315,7 +8433,9 @@ function executeSaveLaporanGajiBulananToSpreadsheet(payload) {
     }
     lgbSavedSpreadsheetKey = [
       String(payload.bulan || '').trim().toLowerCase(),
-      String(payload.tahun || '').trim().toLowerCase()
+      String(payload.tahun || '').trim().toLowerCase(),
+      String(payload.startDate || '').trim(),
+      String(payload.endDate || '').trim()
     ].join('|');
     updateLaporanBulananPrintBtnVisibility();
     appAlertLocked = false;

@@ -813,6 +813,14 @@
                 <select id="filterLaporanBulananTahun" onchange="onLaporanBulananPeriodFilterChange()"></select>
               </div>
               <div class="field">
+                <label for="filterLaporanBulananStartDate">Dari Tanggal</label>
+                <input id="filterLaporanBulananStartDate" type="date" onchange="onLaporanBulananDateRangeFilterChange()" />
+              </div>
+              <div class="field">
+                <label for="filterLaporanBulananEndDate">Sampai Tanggal</label>
+                <input id="filterLaporanBulananEndDate" type="date" onchange="onLaporanBulananDateRangeFilterChange()" />
+              </div>
+              <div class="field">
                 <label for="lgbTanggalPembayaran">Tgl Pembayaran</label>
                 <input id="lgbTanggalPembayaran" type="date" onchange="onLaporanBulananTanggalChange()"
                   style="min-width:140px;" />
