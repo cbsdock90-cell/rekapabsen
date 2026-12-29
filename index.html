@@ -269,19 +269,25 @@
               <p id="pageSubtitle">Memuat informasi periode...</p>
             </div>
           </div>
-          <div id="topbarKpiGroup" class="kpi-group">
-            <div class="kpi-card">
-              <div class="kpi-label">Total Karyawan</div>
-              <div id="kpiKaryawan" class="kpi-value">-</div>
+          <div class="topbar-right-wrap">
+            <div id="topbarKpiGroup" class="kpi-group">
+              <div class="kpi-card">
+                <div class="kpi-label">Total Karyawan</div>
+                <div id="kpiKaryawan" class="kpi-value">-</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">Total Lembur</div>
+                <div id="kpiLembur" class="kpi-value lembur">-</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">Rata-Rata Hadir</div>
+                <div id="kpiHadir" class="kpi-value">-</div>
+              </div>
             </div>
-            <div class="kpi-card">
-              <div class="kpi-label">Total Lembur</div>
-              <div id="kpiLembur" class="kpi-value lembur">-</div>
-            </div>
-            <div class="kpi-card">
-              <div class="kpi-label">Rata-Rata Hadir</div>
-              <div id="kpiHadir" class="kpi-value">-</div>
-            </div>
+            <button type="button" class="topbar-shortcut-btn" onclick="openShortcutHelpModal()"
+              title="Lihat Daftar Pintasan Keyboard (F1 / Alt+H)">
+              &#x2328; Shortcut <span class="btn-kbd-tag">F1</span>
+            </button>
           </div>
         </header>
 
@@ -1955,6 +1961,9 @@
                 <option value="Izin"></option>
                 <option value="Sakit"></option>
                 <option value="Alpha"></option>
+                <option value="Tugas"></option>
+                <option value="Izin 1/2Hari"></option>
+                <option value="Isin Terlambat"></option>
                 <option value="Cuti"></option>
                 <option value="Off"></option>
               </datalist>
@@ -2178,11 +2187,12 @@
                 <tr>
                   <th>Tanggal</th>
                   <th>Status</th>
-                  <th>CIN</th>
-                  <th>COT</th>
-                  <th>SH</th>
-                  <th>LPP</th>
-                  <th>LPS</th>
+                  <th>LP</th>
+                  <th>C-IN</th>
+                  <th>C-OUT</th>
+                  <th>LS</th>
+                  <th>HM</th>
+                  <th>KET</th>
                   <th>Hitungan Lembur</th>
                   <th>Jam Lembur</th>
                   <th>TL (mnt)</th>
@@ -2265,10 +2275,16 @@
           </div>
           <h2 id="gbeModalTitle">Edit Gaji Master</h2>
         </div>
-        <button type="button" class="ghe-close" onclick="closeGajiBulananEditModal()" title="Tutup">&times;</button>
+        <div class="ghe-header-actions">
+          <button type="button" class="ghe-emp-nav-btn" onclick="navigateActiveModalEmployee(-1)"
+            title="Karyawan Sebelumnya (Alt + Panah Kiri)">&#x25C0; Sblm</button>
+          <button type="button" class="ghe-emp-nav-btn" onclick="navigateActiveModalEmployee(1)"
+            title="Karyawan Berikutnya (Alt + Panah Kanan)">Brkt &#x25B6;</button>
+          <button type="button" class="ghe-close" onclick="closeGajiBulananEditModal()" title="Tutup (Esc)">&times;</button>
+        </div>
       </div>
 
-      <form id="gajiBulananEditForm" onsubmit="submitGajiBulananEditForm(event)">
+      <form id="gajiBulananEditForm" class="ghe-form" onsubmit="submitGajiBulananEditForm(event)">
         <input type="hidden" id="gbeRowNumber" value="" />
         <div class="ghe-body">
           <div id="gbeStatusMsg" class="ghe-msg"></div>
@@ -2311,7 +2327,7 @@
                 </svg>
                 DATA GAJI (KOLOM C &ndash; J)
               </div>
-              <div class="ghe-sec-hint">Tekan <span class="ghe-kbd">ENTER</span> untuk pindah ke input berikutnya</div>
+              <div class="ghe-sec-hint">Tekan <span class="ghe-kbd">ENTER</span> / <span class="ghe-kbd">&uarr;&darr;</span> pindah kolom &bull; <span class="ghe-kbd">Ctrl+S</span> simpan</div>
             </div>
 
             <div style="display:flex; flex-direction:column; gap:12px;">
@@ -2444,16 +2460,21 @@
           </div>
         </div>
 
-        <div class="ghe-footer" style="justify-content:flex-end;">
+        <div class="ghe-footer">
+          <div class="ghe-footer-shortcuts">
+            <span class="ghe-sc-item"><span class="ghe-kbd">Ctrl+S</span> Simpan</span>
+            <span class="ghe-sc-item"><span class="ghe-kbd">Esc</span> Batal</span>
+            <span class="ghe-sc-item"><span class="ghe-kbd">Alt+&larr;/&rarr;</span> Pindah Karyawan</span>
+          </div>
           <div class="ghe-footer-right">
-            <button type="button" class="ghe-btn-cancel" onclick="closeGajiBulananEditModal()">Batal</button>
-            <button type="submit" id="gbeSaveBtn" class="ghe-btn-save">
+            <button type="button" class="ghe-btn-cancel" onclick="closeGajiBulananEditModal()" title="Batal / Tutup (Esc)">Batal <span class="btn-kbd-tag">Esc</span></button>
+            <button type="submit" id="gbeSaveBtn" class="ghe-btn-save" title="Simpan Perubahan Gaji (Ctrl+S / Ctrl+Enter)">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                 <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
                 <polyline points="17 21 17 13 7 13 7 21" />
                 <polyline points="7 3 7 8 15 8" />
               </svg>
-              Simpan Perubahan Gaji
+              Simpan Perubahan Gaji <span class="btn-kbd-tag">Ctrl+S</span>
             </button>
           </div>
         </div>
@@ -2498,10 +2519,16 @@
           </div>
           <h2 id="gheModalTitle">Edit Gaji Harian</h2>
         </div>
-        <button type="button" class="ghe-close" onclick="closeGajiHarianEditModal()" title="Tutup">&times;</button>
+        <div class="ghe-header-actions">
+          <button type="button" class="ghe-emp-nav-btn" onclick="navigateActiveModalEmployee(-1)"
+            title="Karyawan Sebelumnya (Alt + Panah Kiri)">&#x25C0; Sblm</button>
+          <button type="button" class="ghe-emp-nav-btn" onclick="navigateActiveModalEmployee(1)"
+            title="Karyawan Berikutnya (Alt + Panah Kanan)">Brkt &#x25B6;</button>
+          <button type="button" class="ghe-close" onclick="closeGajiHarianEditModal()" title="Tutup (Esc)">&times;</button>
+        </div>
       </div>
 
-      <form id="gajiHarianEditForm" onsubmit="submitGajiHarianEditForm(event)">
+      <form id="gajiHarianEditForm" class="ghe-form" onsubmit="submitGajiHarianEditForm(event)">
         <input type="hidden" id="gheRowNumber" value="" />
         <div class="ghe-body">
           <div id="gheStatusMsg" class="ghe-msg"></div>
@@ -2546,7 +2573,7 @@
                 </svg>
                 DATA GAJI HARIAN (KOLOM C &ndash; D)
               </div>
-              <div class="ghe-sec-hint">Tekan <span class="ghe-kbd">ENTER</span> untuk simpan perubahan</div>
+              <div class="ghe-sec-hint">Tekan <span class="ghe-kbd">ENTER</span> atau <span class="ghe-kbd">Ctrl+S</span> untuk simpan</div>
             </div>
 
             <div class="ghe-salary-grid">
@@ -2584,14 +2611,14 @@
             Hapus Data Gaji
           </button>
           <div class="ghe-footer-right">
-            <button type="button" class="ghe-btn-cancel" onclick="closeGajiHarianEditModal()">Batal</button>
-            <button type="submit" id="gheSaveBtn" class="ghe-btn-save">
+            <button type="button" class="ghe-btn-cancel" onclick="closeGajiHarianEditModal()" title="Batal / Tutup (Esc)">Batal <span class="btn-kbd-tag">Esc</span></button>
+            <button type="submit" id="gheSaveBtn" class="ghe-btn-save" title="Simpan Perubahan Gaji (Ctrl+S / Enter)">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                 <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
                 <polyline points="17 21 17 13 7 13 7 21" />
                 <polyline points="7 3 7 8 15 8" />
               </svg>
-              Simpan Perubahan Gaji
+              Simpan Perubahan Gaji <span class="btn-kbd-tag">Ctrl+S</span>
             </button>
           </div>
         </div>
@@ -2621,8 +2648,8 @@
           <button type="button" id="khResetBtn" class="btn" onclick="resetKoreksiGajiToOriginal()"
             title="Kembalikan ke data absensi asli">&#x21ba; Reset ke Data Asli</button>
           <div style="display:flex; gap:8px;">
-            <button type="button" class="btn" onclick="closeKoreksiGajiHarianModal()">Batal</button>
-            <button type="submit" id="khSaveBtn" class="btn btn-primary">Simpan Koreksi</button>
+            <button type="button" class="btn" onclick="closeKoreksiGajiHarianModal()" title="Batal / Tutup (Esc)">Batal <span class="btn-kbd-tag">Esc</span></button>
+            <button type="submit" id="khSaveBtn" class="btn btn-primary" title="Simpan Koreksi (Ctrl+S / Ctrl+Enter)">Simpan Koreksi <span class="btn-kbd-tag">Ctrl+S</span></button>
           </div>
         </div>
       </form>
@@ -2651,8 +2678,8 @@
           <button type="button" id="kbResetBtn" class="btn" onclick="resetKoreksiGajiBulananToOriginal()"
             title="Kembalikan ke data asli GJKaryBulanan &amp; DtAbsen">&#x21ba; Reset ke Data Asli</button>
           <div style="display:flex; gap:8px;">
-            <button type="button" class="btn" onclick="closeKoreksiGajiBulananModal()">Batal</button>
-            <button type="submit" id="kbSaveBtn" class="btn btn-primary">Simpan Koreksi</button>
+            <button type="button" class="btn" onclick="closeKoreksiGajiBulananModal()" title="Batal / Tutup (Esc)">Batal <span class="btn-kbd-tag">Esc</span></button>
+            <button type="submit" id="kbSaveBtn" class="btn btn-primary" title="Simpan Koreksi (Ctrl+S / Ctrl+Enter)">Simpan Koreksi <span class="btn-kbd-tag">Ctrl+S</span></button>
           </div>
         </div>
       </form>
@@ -2715,6 +2742,55 @@
           onclick="loadDriveFolderPickerList(drivePickerCurrentFolder ? drivePickerCurrentFolder.id : '')">&#x21bb; Muat
           Ulang</button>
         <button type="button" class="btn btn-primary" onclick="closeDriveFolderPickerModal()">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Panduan Pintasan Keyboard (Shortcuts) -->
+  <div id="shortcutHelpModal" class="modal-backdrop hidden"
+    onclick="onKaryawanModalBackdrop(event, 'shortcutHelpModal')">
+    <div class="modal-card" style="max-width: 720px;" role="dialog" aria-modal="true" aria-labelledby="scModalTitle">
+      <div class="modal-header">
+        <div>
+          <h2 id="scModalTitle">&#x2328; DAFTAR PINTASAN KEYBOARD (SHORTCUTS)</h2>
+          <div class="modal-meta"><span>Gunakan pintasan ini untuk menyimpan, berpindah kolom, dan mengelola data lebih cepat</span></div>
+        </div>
+        <button class="modal-close" onclick="closeShortcutHelpModal()" title="Tutup (Esc)">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="sc-help-grid">
+          <div class="sc-help-group">
+            <h4>Simpan &amp; Konfirmasi</h4>
+            <div class="sc-help-row"><span>Simpan Form / Laporan Aktif</span><span class="sc-keys"><span class="sc-key">Ctrl</span>+<span class="sc-key">S</span></span></div>
+            <div class="sc-help-row"><span>Simpan Cepat dari Input</span><span class="sc-keys"><span class="sc-key">Ctrl</span>+<span class="sc-key">Enter</span></span></div>
+            <div class="sc-help-row"><span>Alternatif Simpan</span><span class="sc-keys"><span class="sc-key">Alt</span>+<span class="sc-key">S</span></span></div>
+            <div class="sc-help-row"><span>Setujui Dialog Konfirmasi</span><span class="sc-keys"><span class="sc-key">Enter</span></span></div>
+            <div class="sc-help-row"><span>Tutup / Batalkan Modal</span><span class="sc-keys"><span class="sc-key">Esc</span></span></div>
+          </div>
+          <div class="sc-help-group">
+            <h4>Form Gaji &amp; Koreksi</h4>
+            <div class="sc-help-row"><span>Pindah ke Kolom Berikutnya</span><span class="sc-keys"><span class="sc-key">Enter</span> / <span class="sc-key">&darr;</span></span></div>
+            <div class="sc-help-row"><span>Pindah ke Kolom Sebelumnya</span><span class="sc-keys"><span class="sc-key">Shift+Enter</span> / <span class="sc-key">&uarr;</span></span></div>
+            <div class="sc-help-row"><span>Karyawan Sebelumnya</span><span class="sc-keys"><span class="sc-key">Alt</span>+<span class="sc-key">&larr;</span></span></div>
+            <div class="sc-help-row"><span>Karyawan Berikutnya</span><span class="sc-keys"><span class="sc-key">Alt</span>+<span class="sc-key">&rarr;</span></span></div>
+            <div class="sc-help-row"><span>Reset Koreksi / Hapus Gaji Harian</span><span class="sc-keys"><span class="sc-key">Alt</span>+<span class="sc-key">Del</span></span></div>
+          </div>
+          <div class="sc-help-group">
+            <h4>Navigasi &amp; Pencarian</h4>
+            <div class="sc-help-row"><span>Fokus Kotak Cari Karyawan</span><span class="sc-keys"><span class="sc-key">Ctrl</span>+<span class="sc-key">F</span> / <span class="sc-key">/</span></span></div>
+            <div class="sc-help-row"><span>Bersihkan Kotak Pencarian</span><span class="sc-keys"><span class="sc-key">Esc</span></span></div>
+            <div class="sc-help-row"><span>Buka / Tutup Menu Sidebar</span><span class="sc-keys"><span class="sc-key">Alt</span>+<span class="sc-key">B</span></span></div>
+          </div>
+          <div class="sc-help-group">
+            <h4>Data &amp; Cetak</h4>
+            <div class="sc-help-row"><span>Refresh / Muat Ulang Halaman</span><span class="sc-keys"><span class="sc-key">Alt</span>+<span class="sc-key">R</span></span></div>
+            <div class="sc-help-row"><span>Cetak / PDF Halaman / Slip</span><span class="sc-keys"><span class="sc-key">Ctrl</span>+<span class="sc-key">P</span></span></div>
+            <div class="sc-help-row"><span>Buka Panduan Shortcut Ini</span><span class="sc-keys"><span class="sc-key">F1</span> / <span class="sc-key">Alt+H</span></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" onclick="closeShortcutHelpModal()">Mengerti <span class="btn-kbd-tag">Esc</span></button>
       </div>
     </div>
   </div>

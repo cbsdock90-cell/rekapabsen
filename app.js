@@ -1,5 +1,5 @@
 // Web App URL Google Apps Script (API JSON)
-const API_URL = 'https://script.google.com/macros/s/AKfycbxVi_r90UUXf_sZtczio4l82aZYWKsnlG4H-LDBP7c6bH8uf9HsX_K9-qODo7q_Q0Av/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycby8Nw-qwza35n9otBVt_-ONg3DXsHGmn4PcCkqnIijOPst_U7ugQPStO686jHuYkE9J/exec';
 
 let currentData = null;
 let bulananData = null;
@@ -443,10 +443,8 @@ function navigateTo(pageId) {
     } else {
       syncLaporanBulananPeriodFiltersFromBulananData();
     }
-    if (!gajiBulananMasterData && !gajiBulananMasterLoading) {
-      loadGajiBulananMaster(false);
-    } else if (!gajiDireksiMasterData && !gajiDireksiMasterLoading) {
-      loadGajiDireksiMaster(false);
+    if (!gajiBulananMasterLoading) {
+      loadGajiBulananMaster(true);
     }
     if (!koreksiGajiBulananLoaded && !koreksiGajiBulananLoading) {
       loadKoreksiGajiBulanan(false);
@@ -469,7 +467,7 @@ function navigateTo(pageId) {
       populateSelect('filterLaporanHarianTahun', currentData.filters.tahun.options, currentData.filters.tahun.value);
       populateSelect('filterLaporanHarianMinggu', currentData.filters.minggu.options, currentData.filters.minggu.value);
     }
-    if (!gajiHarianMasterData && !gajiHarianMasterLoading) loadGajiHarianMaster(false);
+    if (!gajiHarianMasterLoading) loadGajiHarianMaster(true);
     if (!koreksiGajiHarianLoaded && !koreksiGajiHarianLoading) loadKoreksiGajiHarian(false);
     if (!driveGajiConfigLoaded && !driveGajiConfigLoading) {
       loadDriveGajiHarianConfig(false);
@@ -625,24 +623,20 @@ function renderDashboard(data) {
     dayGroups.forEach(group => {
       const hasDailySubCols = group.subCols.some(sc => {
         const lbl = String(sc.label || '').trim().toUpperCase();
-        return lbl === 'CIN' || lbl === 'COT' || lbl === 'LPS' || lbl === 'LPP';
+        return lbl === 'CIN' || lbl === 'C-IN' || lbl === 'COT' || lbl === 'C-OUT' || lbl === 'LPS' || lbl === 'LPP' || lbl === 'JLP' || lbl === 'JLS' || lbl === 'LP' || lbl === 'LS' || lbl === 'HM' || lbl === 'KET' || lbl === 'SH';
       });
       const isSummaryGroup = !hasDailySubCols && /total|rekap/i.test(String(group.title || ''));
-      const dayVals = { LPP: '-', CIN: '-', COT: '-', SH: '-', LPS: '-', TL: '-' };
-
-      group.subCols.forEach(sc => {
-        const cellObj = row.cells[cellCursor] || { v: '' };
-        const key = String(sc.label || '').trim().toUpperCase();
-        dayVals[key] = String(cellObj.v || '').trim() || '-';
-        cellCursor++;
-      });
+      const extracted = extractDayVals(group, row, cellCursor);
+      const dayVals = extracted.dayVals;
+      cellCursor = extracted.nextCursor;
 
       if (isSummaryGroup) return;
 
-      const shUpper = (dayVals.SH === '-' ? '' : dayVals.SH).toUpperCase();
-      if (shUpper === 'I' || shUpper === 'IZIN') grandIzin++;
-      else if (shUpper === 'S' || shUpper === 'SAKIT') grandSakit++;
-      else if (shUpper === 'A' || shUpper === 'ALPHA' || shUpper === 'ALPA') grandAlpha++;
+      const ketRaw = (dayVals.KET && dayVals.KET !== '-') ? dayVals.KET : (dayVals.SH === '-' ? '' : dayVals.SH);
+      const ketUpper = ketRaw.toUpperCase();
+      if (ketUpper === 'I' || ketUpper === 'IZIN') grandIzin++;
+      else if (ketUpper === 'S' || ketUpper === 'SAKIT') grandSakit++;
+      else if (ketUpper === 'A' || ketUpper === 'ALPHA' || ketUpper === 'ALPA') grandAlpha++;
 
       const tlNum = parseNumIndo(dayVals.TL);
       if (tlNum !== null && tlNum > 0) grandTelatMenit += tlNum;
@@ -773,12 +767,193 @@ function populateBagianFilter(bagianList) {
   sel.innerHTML = html;
 }
 
+function parseAttendanceKetCode(rawText) {
+  const clean = String(rawText != null ? rawText : '').replace(/\s+/g, ' ').trim();
+  if (!clean || clean === '-') return '-';
+  const up = clean.toUpperCase();
+
+  if (up === '1/2' || /^(?:IZIN|ISIN)\s*(?:1\/2|0[,.]5|SETENGAH)(?:\s*HARI)?$/i.test(clean) || (/1\/2/.test(clean) && /(?:IZIN|ISIN|HARI)/i.test(clean))) {
+    return '1/2';
+  }
+  if (up === 'IT' || /^(?:IZIN|ISIN)\s*(?:TERLAMBAT|TELAT)$/i.test(clean)) {
+    return 'It';
+  }
+  if (up === 'I' || up === 'IZIN' || up === 'ISIN') {
+    return 'I';
+  }
+  if (up === 'A' || up === 'ALPA' || up === 'ALPHA') {
+    return 'A';
+  }
+  if (up === 'S' || up === 'SAKIT') {
+    return 'S';
+  }
+  if (up === 'T' || up === 'TUGAS' || /^TUGAS\s+LUAR$/i.test(clean) || /^DINAS(?:\s+LUAR)?$/i.test(clean)) {
+    return 'T';
+  }
+  if (up === 'C' || up === 'CUTI') {
+    return 'C';
+  }
+  return '-';
+}
+
+function buildKetCellObject(ketCode) {
+  const v = ketCode && ketCode !== '-' ? ketCode : '-';
+  if (v === 'I') return { v: 'I', bg: '#ebd94e', fg: '#1e293b', bold: true };
+  if (v === 'A') return { v: 'A', bg: '#fca5a5', fg: '#7f1d1d', bold: true };
+  if (v === 'S') return { v: 'S', bg: '#ffb59f', fg: '#1e293b', bold: true };
+  if (v === 'T') return { v: 'T', bg: '#bae6fd', fg: '#0c4a6e', bold: true };
+  if (v === '1/2') return { v: '1/2', bg: '#fed7aa', fg: '#7c2d12', bold: true };
+  if (v === 'It') return { v: 'It', bg: '#e9d5ff', fg: '#581c87', bold: true };
+  if (v === 'C') return { v: 'C', bg: '#a7f3d0', fg: '#065f46', bold: true };
+  return { v: v, bg: '', fg: '' };
+}
+
+function mapCanonicalAttendanceSubCol(rawLabel, hasExplicitHm) {
+  const up = String(rawLabel || '').trim().toUpperCase();
+  if (up === 'LP' || up === 'JLP' || up === 'LPP') return 'LP';
+  if (up === 'C-IN' || up === 'CIN' || up === 'CHECK IN') return 'C-IN';
+  if (up === 'C-OUT' || up === 'COT' || up === 'CHECK OUT') return 'C-OUT';
+  if (up === 'LS' || up === 'JLS' || up === 'LPS') return 'LS';
+  if (up === 'HM' || up === 'SH') return 'HM';
+  if (up === 'KET' || up === 'KETERANGAN') return hasExplicitHm ? 'KET' : 'HM';
+  if (up === 'TL') return 'TL';
+  return up;
+}
+
+function normalizeAttendanceDatasetFormat(data) {
+  if (!data || !Array.isArray(data.dayGroups)) return data;
+
+  const TARGET_ORDER = ['LP', 'C-IN', 'C-OUT', 'LS', 'HM', 'KET', 'TL'];
+  const LEGACY6_SLOTS = ['LP', 'C-IN', 'C-OUT', 'LS', 'HM', 'TL'];
+
+  const groupPlans = data.dayGroups.map(group => {
+    const subCols = (group && Array.isArray(group.subCols)) ? group.subCols : [];
+    const hasExplicitHm = subCols.some(sc => {
+      const u = String((sc && sc.label) || '').trim().toUpperCase();
+      return u === 'HM' || u === 'SH';
+    });
+    const mappedSlots = subCols.map(sc => mapCanonicalAttendanceSubCol(sc && sc.label, hasExplicitHm));
+    const slotOffsets = {};
+    mappedSlots.forEach((slot, idx) => {
+      if (slotOffsets[slot] === undefined) slotOffsets[slot] = idx;
+    });
+    const isSevenCol = subCols.length === 7 && TARGET_ORDER.every(k => slotOffsets[k] !== undefined);
+    const isLegacySixCol = !isSevenCol && subCols.length === 6 && LEGACY6_SLOTS.every(k => slotOffsets[k] !== undefined);
+    return {
+      subCols: subCols,
+      mappedSlots: mappedSlots,
+      slotOffsets: slotOffsets,
+      isSevenCol: isSevenCol,
+      isLegacySixCol: isLegacySixCol
+    };
+  });
+
+  if (Array.isArray(data.rows)) {
+    data.rows.forEach(row => {
+      if (!row || !Array.isArray(row.cells)) return;
+      const newCells = [];
+      let cursor = 0;
+
+      groupPlans.forEach(plan => {
+        const len = plan.subCols.length;
+        const origSlice = row.cells.slice(cursor, cursor + len);
+        cursor += len;
+
+        if (!plan.isSevenCol && !plan.isLegacySixCol) {
+          origSlice.forEach(c => newCells.push(c || { v: '-', bg: '', fg: '' }));
+          return;
+        }
+
+        const getRaw = function (slotKey) {
+          const idx = plan.slotOffsets[slotKey];
+          if (idx === undefined || !origSlice[idx]) return '-';
+          const s = String(origSlice[idx].v != null ? origSlice[idx].v : '').trim();
+          return s || '-';
+        };
+
+        const lpVal = formatTimeCellDisplay(getRaw('LP'));
+        const cinVal = formatTimeCellDisplay(getRaw('C-IN'));
+        const coutVal = formatTimeCellDisplay(getRaw('C-OUT'));
+        const lsVal = formatTimeCellDisplay(getRaw('LS'));
+        const hasAnyTime = isFilledValue(lpVal) || isFilledValue(cinVal) || isFilledValue(coutVal) || isFilledValue(lsVal);
+
+        const rawHm = getRaw('HM');
+        const rawKet = plan.isSevenCol ? getRaw('KET') : '-';
+
+        let ketVal = rawKet !== '-' ? parseAttendanceKetCode(rawKet) : '-';
+        if (ketVal === '-' && rawKet !== '-' && !/^-?\d+(?:[.,]\d+)?$/.test(rawKet)) {
+          ketVal = rawKet;
+        }
+
+        let hmVal = '-';
+        if (rawHm && rawHm !== '-') {
+          if (/^-?\d+(?:[.,]\d+)?$/.test(rawHm)) {
+            const num = parseFloat(rawHm.replace(',', '.'));
+            hmVal = !isNaN(num) ? formatNumIndo(num) : rawHm;
+          } else {
+            const ketFromHm = parseAttendanceKetCode(rawHm);
+            if (ketVal === '-' && ketFromHm !== '-') {
+              ketVal = ketFromHm;
+            }
+            hmVal = ketFromHm === 'A' ? '-' : '1';
+          }
+        } else if (ketVal !== '-' && ketVal !== 'A') {
+          hmVal = '1';
+        }
+
+        if (ketVal === 'A') {
+          hmVal = '-';
+        }
+
+        const hmNum = parseNumIndo(hmVal);
+        const rawTl = getRaw('TL');
+        let tlVal = rawTl;
+        if (hasAnyTime) {
+          if (!tlVal || tlVal === '-') tlVal = '0';
+        } else if (ketVal !== '-' || hmVal === '-') {
+          if (!tlVal || tlVal === '0') tlVal = '-';
+        } else if (hmNum !== null && hmNum > 0) {
+          if (!tlVal || tlVal === '-') tlVal = '0';
+        } else {
+          if (!tlVal || tlVal === '0') tlVal = '-';
+        }
+
+        newCells.push({ v: lpVal, bg: '', fg: '' });
+        newCells.push({ v: cinVal, bg: '', fg: '' });
+        newCells.push({ v: coutVal, bg: '', fg: '' });
+        newCells.push({ v: lsVal, bg: '', fg: '' });
+        newCells.push({ v: hmVal, bg: '', fg: '' });
+        newCells.push(buildKetCellObject(ketVal));
+        newCells.push({ v: tlVal, bg: '', fg: '' });
+      });
+
+      if (cursor < row.cells.length) {
+        for (let rem = cursor; rem < row.cells.length; rem++) {
+          newCells.push(row.cells[rem]);
+        }
+      }
+      row.cells = newCells;
+    });
+  }
+
+  data.dayGroups.forEach((group, idx) => {
+    const plan = groupPlans[idx];
+    if (!group || !plan) return;
+    if (plan.isSevenCol || plan.isLegacySixCol) {
+      group.subCols = TARGET_ORDER.map((lbl, i) => ({ index: i, label: lbl }));
+    }
+  });
+
+  return data;
+}
+
 function renderAll(data) {
   if (!data || data.error) {
     showError((data && data.error) || 'Gagal memuat data absensi.');
     return;
   }
   showError('');
+  normalizeAttendanceDatasetFormat(data);
   currentData = data;
 
   syncTopbarForPage();
@@ -856,6 +1031,7 @@ function renderBulananAll(data) {
     return;
   }
   showError('');
+  normalizeAttendanceDatasetFormat(data);
   bulananData = data;
 
   syncTopbarForPage();
@@ -939,7 +1115,7 @@ function renderBulananTableBody() {
     dayStartIndices[cursor] = true;
     g.subCols.forEach(sc => {
       const lbl = String(sc.label || '').trim().toUpperCase();
-      if (lbl === 'CIN' || lbl === 'COT' || lbl === 'LPP' || lbl === 'LPS' || lbl === 'JLP' || lbl === 'JLS') {
+      if (lbl === 'CIN' || lbl === 'C-IN' || lbl === 'COT' || lbl === 'C-OUT' || lbl === 'LPP' || lbl === 'LPS' || lbl === 'JLP' || lbl === 'JLS' || lbl === 'LP' || lbl === 'LS') {
         timeColIndices[cursor] = true;
       }
       cursor++;
@@ -986,13 +1162,14 @@ function renderBulananTableBody() {
 
       row.cells.forEach((cell, idx) => {
         const dividerClass = dayStartIndices[idx] ? ' day-divider' : '';
+        const boldClass = cell.bold ? ' status-bold' : '';
         const isDefaultWhite = !cell.bg || cell.bg.toLowerCase() === '#ffffff';
         const styleParts = [];
         if (!isDefaultWhite) styleParts.push('background-color:' + cell.bg);
         if (cell.fg) styleParts.push('color:' + cell.fg);
         const styleAttr = styleParts.length ? ' style="' + styleParts.join(';') + '"' : '';
         const displayVal = timeColIndices[idx] ? formatTimeCellDisplay(cell.v) : (cell.v || '-');
-        tr += '<td class="data-cell' + dividerClass + '"' + styleAttr + '>' + escapeHtml(displayVal) + '</td>';
+        tr += '<td class="data-cell' + dividerClass + boldClass + '"' + styleAttr + '>' + escapeHtml(displayVal) + '</td>';
       });
 
       tr += '</tr>';
@@ -1043,7 +1220,7 @@ function renderTableBody() {
     dayStartIndices[cursor] = true;
     g.subCols.forEach(sc => {
       const lbl = String(sc.label || '').trim().toUpperCase();
-      if (lbl === 'CIN' || lbl === 'COT' || lbl === 'LPP' || lbl === 'LPS' || lbl === 'JLP' || lbl === 'JLS') {
+      if (lbl === 'CIN' || lbl === 'C-IN' || lbl === 'COT' || lbl === 'C-OUT' || lbl === 'LPP' || lbl === 'LPS' || lbl === 'JLP' || lbl === 'JLS' || lbl === 'LP' || lbl === 'LS') {
         timeColIndices[cursor] = true;
       }
       cursor++;
@@ -1090,13 +1267,14 @@ function renderTableBody() {
 
       row.cells.forEach((cell, idx) => {
         const dividerClass = dayStartIndices[idx] ? ' day-divider' : '';
+        const boldClass = cell.bold ? ' status-bold' : '';
         const isDefaultWhite = !cell.bg || cell.bg.toLowerCase() === '#ffffff';
         const styleParts = [];
         if (!isDefaultWhite) styleParts.push('background-color:' + cell.bg);
         if (cell.fg) styleParts.push('color:' + cell.fg);
         const styleAttr = styleParts.length ? ' style="' + styleParts.join(';') + '"' : '';
         const displayVal = timeColIndices[idx] ? formatTimeCellDisplay(cell.v) : (cell.v || '-');
-        tr += '<td class="data-cell' + dividerClass + '"' + styleAttr + '>' + escapeHtml(displayVal) + '</td>';
+        tr += '<td class="data-cell' + dividerClass + boldClass + '"' + styleAttr + '>' + escapeHtml(displayVal) + '</td>';
       });
 
       tr += '</tr>';
@@ -1400,7 +1578,7 @@ function calculateEveningOvertimeOut(timeStr, normRules, roundingRules) {
  * serta fallback berdasarkan posisi kolom terhadap CIN jika nama header berbeda.
  */
 function extractDayVals(group, row, startCursor) {
-  const dayVals = { LPP: '-', CIN: '-', COT: '-', SH: '-', LPS: '-', TL: '-' };
+  const dayVals = { LPP: '-', CIN: '-', COT: '-', SH: '-', KET: '-', LPS: '-', TL: '-' };
   const rawEntries = [];
   let cursor = startCursor;
 
@@ -1412,17 +1590,25 @@ function extractDayVals(group, row, startCursor) {
     cursor++;
   });
 
+  const hasExplicitHm = rawEntries.some(x => x.lbl === 'HM' || x.lbl === 'SH' || x.lbl === 'STATUS HARIAN' || x.lbl === 'KEHADIRAN');
   let cinPos = -1;
   rawEntries.forEach(e => {
-    if (e.lbl === 'CIN' || e.lbl === 'CHECK IN' || e.lbl === 'MASUK') {
+    if (e.lbl === 'C-IN' || e.lbl === 'CIN' || e.lbl === 'CHECK IN' || e.lbl === 'MASUK') {
       dayVals.CIN = formatTimeCellDisplay(e.val);
       cinPos = e.subIdx;
       e.mapped = true;
-    } else if (e.lbl === 'COT' || e.lbl === 'CHECK OUT' || e.lbl === 'PULANG') {
+    } else if (e.lbl === 'C-OUT' || e.lbl === 'COT' || e.lbl === 'CHECK OUT' || e.lbl === 'PULANG') {
       dayVals.COT = formatTimeCellDisplay(e.val);
       e.mapped = true;
-    } else if (e.lbl === 'SH' || e.lbl === 'STATUS HARIAN' || e.lbl === 'KEHADIRAN') {
+    } else if (e.lbl === 'HM' || e.lbl === 'SH' || e.lbl === 'STATUS HARIAN' || e.lbl === 'KEHADIRAN') {
       dayVals.SH = e.val;
+      e.mapped = true;
+    } else if (e.lbl === 'KET' || e.lbl === 'KETERANGAN') {
+      if (hasExplicitHm) {
+        dayVals.KET = e.val;
+      } else {
+        dayVals.SH = e.val;
+      }
       e.mapped = true;
     } else if (e.lbl === 'TL' || e.lbl === 'TELAT' || e.lbl === 'TERLAMBAT') {
       dayVals.TL = e.val;
@@ -1433,13 +1619,14 @@ function extractDayVals(group, row, startCursor) {
   rawEntries.forEach(e => {
     if (e.mapped) return;
     const l = e.lbl;
+    const hasExplicitLs = rawEntries.some(x => x.lbl === 'LS' || x.lbl === 'JLS' || x.lbl === 'LPS');
     const isLppAlias = l === 'LPP' || l === 'JLP' || l === 'LM' || l === 'LIN' || l === 'L.IN' || l === 'L_IN'
       || l === 'L.PAGI' || l === 'LEMBUR PAGI' || l === 'LEMBUR MASUK' || l === 'OT IN' || l === 'OT MASUK'
-      || (l === 'LP' && cinPos !== -1 && e.subIdx < cinPos);
+      || (l === 'LP' && (hasExplicitLs || (cinPos !== -1 && e.subIdx < cinPos)));
     const isLpsAlias = l === 'LPS' || l === 'JLS' || l === 'LS' || l === 'LOUT' || l === 'L.OUT' || l === 'L_OUT'
       || l === 'L.SORE' || l === 'L.PULANG' || l === 'LMB' || l === 'LBR' || l === 'LEMBUR'
       || l === 'LEMBUR SORE' || l === 'LEMBUR PULANG' || l === 'OT' || l === 'OT OUT' || l === 'OT PULANG'
-      || (l === 'LP' && (cinPos === -1 || e.subIdx > cinPos));
+      || (l === 'LP' && !hasExplicitLs && (cinPos === -1 || e.subIdx > cinPos));
 
     if (isLppAlias) {
       dayVals.LPP = formatTimeCellDisplay(e.val);
@@ -1552,7 +1739,7 @@ function computeEmployeeAttendanceStats(row, dataset) {
     dataset.dayGroups.forEach(group => {
       const hasDailySubCols = group.subCols.some(sc => {
         const lbl = String(sc.label || '').trim().toUpperCase();
-        return lbl === 'CIN' || lbl === 'COT' || lbl === 'LPS' || lbl === 'LPP';
+        return lbl === 'CIN' || lbl === 'C-IN' || lbl === 'COT' || lbl === 'C-OUT' || lbl === 'LPS' || lbl === 'LPP' || lbl === 'JLP' || lbl === 'JLS' || lbl === 'LP' || lbl === 'LS' || lbl === 'HM' || lbl === 'KET' || lbl === 'SH';
       });
       const isSummaryGroup = !hasDailySubCols && /total|rekap/i.test(String(group.title || ''));
 
@@ -1564,6 +1751,8 @@ function computeEmployeeAttendanceStats(row, dataset) {
 
       const shRaw = dayVals.SH === '-' ? '' : dayVals.SH;
       const shUpper = shRaw.toUpperCase();
+      const ketRaw = (!dayVals.KET || dayVals.KET === '-') ? '' : dayVals.KET;
+      const ketUpper = (ketRaw || (!parseNumIndo(shRaw) ? shRaw : '')).toUpperCase();
       const shNum = parseNumIndo(shRaw);
       const hasCheckInOrOut = isFilledValue(dayVals.CIN) || isFilledValue(dayVals.COT);
       const hasLpp = isFilledValue(dayVals.LPP);
@@ -1581,33 +1770,48 @@ function computeEmployeeAttendanceStats(row, dataset) {
         hariKerjaBayar += shNum;
         statusText = hasLembur ? 'Hadir + Lembur' : 'Hadir';
         statusClass = hasLembur ? 'pill-lembur' : 'pill-hadir';
-      } else if (shUpper === 'I' || shUpper === 'IZIN') {
-        izinHari++;
-        statusText = 'Izin';
-        statusClass = 'pill-izin';
-      } else if (shUpper === 'S' || shUpper === 'SAKIT') {
-        sakitHari++;
-        statusText = 'Sakit';
-        statusClass = 'pill-sakit';
-      } else if (shUpper === 'A' || shUpper === 'ALPHA' || shUpper === 'ALPA') {
-        alphaHari++;
-        statusText = 'Alpha';
-        statusClass = 'pill-alpha';
-      } else if (shUpper === 'C' || shUpper === 'CUTI') {
-        cutiHari++;
-        statusText = 'Cuti';
-        statusClass = 'pill-izin';
-      } else if (shUpper && shUpper !== '0' && shUpper !== 'OFF') {
-        lainnyaMap[shUpper] = (lainnyaMap[shUpper] || 0) + 1;
-        statusText = shRaw;
-        statusClass = 'pill-lain';
-      } else if (hasCheckInOrOut) {
+      } else if (hasCheckInOrOut && ketUpper !== 'A' && ketUpper !== 'ALPHA' && ketUpper !== 'ALPA') {
         hadirHari++;
         hariKerjaBayar += 1;
         statusText = hasLembur ? 'Hadir + Lembur' : 'Hadir';
         statusClass = hasLembur ? 'pill-lembur' : 'pill-hadir';
-      } else {
+      } else if (!ketUpper || ketUpper === '0' || ketUpper === 'OFF') {
         liburHari++;
+      }
+
+      if (ketUpper === 'I' || ketUpper === 'IZIN') {
+        izinHari++;
+        statusText = 'Izin (I)';
+        statusClass = 'pill-izin';
+      } else if (ketUpper === 'S' || ketUpper === 'SAKIT') {
+        sakitHari++;
+        statusText = 'Sakit (S)';
+        statusClass = 'pill-sakit';
+      } else if (ketUpper === 'A' || ketUpper === 'ALPHA' || ketUpper === 'ALPA') {
+        alphaHari++;
+        statusText = 'Alpa (A)';
+        statusClass = 'pill-alpha';
+      } else if (ketUpper === 'C' || ketUpper === 'CUTI') {
+        cutiHari++;
+        statusText = 'Cuti (C)';
+        statusClass = 'pill-izin';
+      } else if (ketUpper === 'T' || ketUpper === 'TUGAS') {
+        lainnyaMap['T'] = (lainnyaMap['T'] || 0) + 1;
+        statusText = 'Tugas (T)';
+        statusClass = 'pill-hadir';
+      } else if (ketUpper === '1/2') {
+        lainnyaMap['1/2'] = (lainnyaMap['1/2'] || 0) + 1;
+        statusText = 'Izin 1/2 Hari (1/2)';
+        statusClass = 'pill-izin';
+      } else if (ketUpper === 'IT') {
+        lainnyaMap['It'] = (lainnyaMap['It'] || 0) + 1;
+        statusText = 'Izin Terlambat (It)';
+        statusClass = 'pill-izin';
+      } else if (ketUpper && ketUpper !== '0' && ketUpper !== 'OFF') {
+        const displayCode = ketRaw || shRaw;
+        lainnyaMap[displayCode] = (lainnyaMap[displayCode] || 0) + 1;
+        statusText = displayCode;
+        statusClass = 'pill-lain';
       }
 
       if (hasLembur) {
@@ -1885,11 +2089,12 @@ function renderEmployeeModal(origIdx, sourceKey) {
     return '<tr>'
       + '<td style="font-weight:600;">' + escapeHtml(d.tanggal) + '</td>'
       + '<td><span class="status-pill ' + d.statusClass + '">' + escapeHtml(d.statusText) + '</span></td>'
+      + '<td>' + escapeHtml(d.vals.LPP) + '</td>'
       + '<td>' + escapeHtml(d.vals.CIN) + '</td>'
       + '<td>' + escapeHtml(d.vals.COT) + '</td>'
-      + '<td>' + escapeHtml(d.vals.SH) + '</td>'
-      + '<td>' + escapeHtml(d.vals.LPP) + '</td>'
       + '<td>' + escapeHtml(d.vals.LPS) + '</td>'
+      + '<td>' + escapeHtml(d.vals.SH) + '</td>'
+      + '<td>' + escapeHtml(d.vals.KET || '-') + '</td>'
       + '<td class="col-ot-calc">' + renderOvertimeCalcHtml(d.otInfo) + '</td>'
       + '<td>' + otPointsHtml + '</td>'
       + '<td>' + escapeHtml(d.vals.TL) + '</td>'
@@ -1900,11 +2105,12 @@ function renderEmployeeModal(origIdx, sourceKey) {
     '<tr>'
     + '<td>TOTAL REKAPITULASI</td>'
     + '<td>' + escapeHtml(hadirHari + ' Hari Hadir') + '</td>'
-    + '<td>-</td>'
-    + '<td>-</td>'
-    + '<td>' + escapeHtml(formatNumIndo(totalSH)) + '</td>'
     + '<td>' + (lemburLppCount > 0 ? escapeHtml(lemburLppCount + 'x') : '-') + '</td>'
+    + '<td>-</td>'
+    + '<td>-</td>'
     + '<td>' + (lemburLpsCount > 0 ? escapeHtml(lemburLpsCount + 'x') : '-') + '</td>'
+    + '<td>' + escapeHtml(formatNumIndo(totalSH)) + '</td>'
+    + '<td>-</td>'
     + '<td class="col-ot-calc">' + (totalLemburAktual > 0 ? escapeHtml('Total Aktual: ' + formatNumIndo(totalLemburAktual) + ' jam (' + lemburHari + ' hari)') : '-') + '</td>'
     + '<td><span class="ot-total-badge">' + escapeHtml(formatNumIndo(totalLemburJam)) + ' Jam</span></td>'
     + '<td>' + escapeHtml(formatNumIndo(telatMenit)) + '</td>'
@@ -1986,10 +2192,287 @@ function onModalBackdropClick(event) {
   }
 }
 
+function openShortcutHelpModal() {
+  const el = document.getElementById('shortcutHelpModal');
+  if (el) el.classList.remove('hidden');
+}
+
+function closeShortcutHelpModal() {
+  const el = document.getElementById('shortcutHelpModal');
+  if (el) el.classList.add('hidden');
+}
+
+function isModalVisible(modalId) {
+  const el = document.getElementById(modalId);
+  return Boolean(el && !el.classList.contains('hidden'));
+}
+
+function hasAnyOpenModal() {
+  const ids = [
+    'appAlertModal', 'shortcutHelpModal', 'gajiBulananEditModal', 'gajiBulananViewModal',
+    'gajiHarianEditModal', 'gajiHarianViewModal', 'gajiHarianSlipModal',
+    'koreksiGajiBulananModal', 'koreksiGajiHarianModal', 'driveFolderPickerModal',
+    'karyawanFormModal', 'karyawanViewModal', 'editAbsenModal', 'inputAbsenModal',
+    'penggunaFormModal', 'employeeModal'
+  ];
+  return ids.some(isModalVisible);
+}
+
+function getFilteredKaryawanIndicesForModalNav(mode, bagianSelId, searchInpId) {
+  if (!karyawanData || !Array.isArray(karyawanData.rows)) return [];
+  const bagianVal = ((document.getElementById(bagianSelId) && document.getElementById(bagianSelId).value) || '').trim().toLowerCase();
+  const keyword = ((document.getElementById(searchInpId) && document.getElementById(searchInpId).value) || '').trim().toLowerCase();
+  const res = [];
+  karyawanData.rows.forEach(function (r, idx) {
+    if (!r) return;
+    if (mode === 'bulanan') {
+      if (!isActiveBulananEmployee(r)) return;
+    } else if (mode === 'harian') {
+      if (String(r.status || '').toLowerCase().indexOf('harian') === -1) return;
+    }
+    if (bagianVal && String(r.bagian || '').toLowerCase() !== bagianVal) return;
+    if (keyword) {
+      const hay = [r.nik, r.nama, r.bagian, r.status, r.noKtp, r.noTelp, r.email, r.alamat].join(' ').toLowerCase();
+      if (hay.indexOf(keyword) === -1) return;
+    }
+    res.push(idx);
+  });
+  return res;
+}
+
+function stepIndexInList(list, curIdx, delta) {
+  if (!Array.isArray(list) || list.length === 0) return null;
+  const pos = list.indexOf(curIdx);
+  if (pos === -1) return list[0];
+  const nextPos = (pos + delta + list.length) % list.length;
+  return list[nextPos];
+}
+
+function navigateActiveModalEmployee(step) {
+  const delta = step < 0 ? -1 : 1;
+  if (isModalVisible('gajiBulananEditModal') && activeGajiBulananEditEmpIdx !== null) {
+    const list = getFilteredKaryawanIndicesForModalNav('bulanan', 'filterGajiBulananBagian', 'searchGajiBulanan');
+    const nextIdx = stepIndexInList(list, activeGajiBulananEditEmpIdx, delta);
+    if (nextIdx !== null && nextIdx !== activeGajiBulananEditEmpIdx) openGajiBulananEditModal(nextIdx);
+    return true;
+  }
+  if (isModalVisible('gajiBulananViewModal') && activeGajiBulananViewEmpIdx !== null) {
+    const list = getFilteredKaryawanIndicesForModalNav('bulanan', 'filterGajiBulananBagian', 'searchGajiBulanan');
+    const nextIdx = stepIndexInList(list, activeGajiBulananViewEmpIdx, delta);
+    if (nextIdx !== null && nextIdx !== activeGajiBulananViewEmpIdx) openGajiBulananViewModal(nextIdx);
+    return true;
+  }
+  if (isModalVisible('koreksiGajiBulananModal') && activeKoreksiBulananEmpIdx !== null) {
+    const list = getFilteredKaryawanIndicesForModalNav('bulanan', 'filterKoreksiBulananBagian', 'searchKoreksiBulanan');
+    const nextIdx = stepIndexInList(list, activeKoreksiBulananEmpIdx, delta);
+    if (nextIdx !== null && nextIdx !== activeKoreksiBulananEmpIdx) openKoreksiGajiBulananModal(nextIdx);
+    return true;
+  }
+  if (isModalVisible('gajiHarianEditModal') && activeGajiEditEmpIdx !== null) {
+    const list = getFilteredKaryawanIndicesForModalNav('harian', 'filterGajiHarianBagian', 'searchGajiHarian');
+    const nextIdx = stepIndexInList(list, activeGajiEditEmpIdx, delta);
+    if (nextIdx !== null && nextIdx !== activeGajiEditEmpIdx) openGajiHarianEditModal(nextIdx);
+    return true;
+  }
+  if (isModalVisible('gajiHarianViewModal') && activeGajiViewEmpIdx !== null) {
+    const list = getFilteredKaryawanIndicesForModalNav('harian', 'filterGajiHarianBagian', 'searchGajiHarian');
+    const nextIdx = stepIndexInList(list, activeGajiViewEmpIdx, delta);
+    if (nextIdx !== null && nextIdx !== activeGajiViewEmpIdx) openGajiHarianViewModal(nextIdx);
+    return true;
+  }
+  if (isModalVisible('koreksiGajiHarianModal') && activeKoreksiEmpIdx !== null) {
+    const list = getFilteredKaryawanIndicesForModalNav('harian', 'filterKoreksiHarianBagian', 'searchKoreksiHarian');
+    const nextIdx = stepIndexInList(list, activeKoreksiEmpIdx, delta);
+    if (nextIdx !== null && nextIdx !== activeKoreksiEmpIdx) openKoreksiGajiHarianModal(nextIdx);
+    return true;
+  }
+  if (isModalVisible('gajiHarianSlipModal') && activeGajiSlipEmpIdx !== null) {
+    const list = getFilteredKaryawanIndicesForModalNav('harian', 'filterGajiHarianBagian', 'searchGajiHarian');
+    const nextIdx = stepIndexInList(list, activeGajiSlipEmpIdx, delta);
+    if (nextIdx !== null && nextIdx !== activeGajiSlipEmpIdx) openGajiHarianSlipModal(nextIdx);
+    return true;
+  }
+  if (isModalVisible('employeeModal') && activeModalEmpIdx !== null) {
+    const ds = activeModalSource === 'bulanan' ? bulananData : currentData;
+    if (ds && Array.isArray(ds.rows) && ds.rows.length > 0) {
+      const nextIdx = (activeModalEmpIdx + delta + ds.rows.length) % ds.rows.length;
+      if (nextIdx !== activeModalEmpIdx) openEmployeeModal(nextIdx, activeModalSource);
+      return true;
+    }
+  }
+  return false;
+}
+
+function submitFormOrClickBtn(formId, btnId, fallbackFn, eventObj) {
+  const btn = btnId ? document.getElementById(btnId) : null;
+  if (btn && btn.disabled) return true;
+  const form = formId ? document.getElementById(formId) : null;
+  if (form && typeof form.requestSubmit === 'function') {
+    form.requestSubmit(btn || undefined);
+    return true;
+  }
+  if (typeof fallbackFn === 'function') {
+    fallbackFn(eventObj);
+    return true;
+  }
+  if (btn) {
+    btn.click();
+    return true;
+  }
+  return false;
+}
+
+function triggerGlobalSaveShortcut(e) {
+  if (isModalVisible('appAlertModal')) {
+    if (!appAlertLocked && typeof appAlertConfirmHandler === 'function') {
+      runAppAlertConfirm();
+      return true;
+    }
+    return false;
+  }
+  if (isModalVisible('gajiBulananEditModal')) {
+    return submitFormOrClickBtn('gajiBulananEditForm', 'gbeSaveBtn', submitGajiBulananEditForm, e);
+  }
+  if (isModalVisible('gajiHarianEditModal')) {
+    return submitFormOrClickBtn('gajiHarianEditForm', 'gheSaveBtn', submitGajiHarianEditForm, e);
+  }
+  if (isModalVisible('koreksiGajiBulananModal')) {
+    return submitFormOrClickBtn('koreksiGajiBulananForm', 'kbSaveBtn', submitKoreksiGajiBulananForm, e);
+  }
+  if (isModalVisible('koreksiGajiHarianModal')) {
+    return submitFormOrClickBtn('koreksiGajiHarianForm', 'khSaveBtn', submitKoreksiGajiHarianForm, e);
+  }
+  if (isModalVisible('karyawanFormModal')) {
+    return submitFormOrClickBtn('karyawanForm', 'kfSaveBtn', submitKaryawanForm, e);
+  }
+  if (isModalVisible('inputAbsenModal')) {
+    return submitFormOrClickBtn('inputAbsenForm', 'iaSaveBtn', submitInputAbsenForm, e);
+  }
+  if (isModalVisible('editAbsenModal')) {
+    const eaForm = document.getElementById('editAbsenForm');
+    if (eaForm && eaForm.style.display !== 'none') {
+      return submitFormOrClickBtn('editAbsenForm', 'eaSaveBtn', submitEditAbsenForm, e);
+    }
+  }
+  if (isModalVisible('penggunaFormModal')) {
+    return submitFormOrClickBtn('penggunaForm', 'pfSaveBtn', submitPenggunaForm, e);
+  }
+  if (!hasAnyOpenModal()) {
+    if (activePageId === 'laporan-bulanan') {
+      saveLaporanGajiBulananToSpreadsheet();
+      return true;
+    }
+    if (activePageId === 'laporan-harian') {
+      saveLaporanGajiToSpreadsheet();
+      return true;
+    }
+    if (activePageId === 'setting' && activeSettingSubPage === 'perusahaan') {
+      return submitFormOrClickBtn('perusahaanForm', 'perusahaanSaveBtn', submitPerusahaanForm, e);
+    }
+    if (activePageId === 'waktu-aktif-wa') {
+      return submitFormOrClickBtn('waGajiConfigForm', 'waCfgSaveBtn', submitWaGajiActiveConfigForm, e);
+    }
+  }
+  return false;
+}
+
+function focusActivePageSearch() {
+  const searchMap = {
+    'absen-bulanan': 'searchBulananNama',
+    'absen-harian': 'searchNama',
+    'data-karyawan': 'searchKaryawan',
+    'gaji-bulanan': 'searchGajiBulanan',
+    'gaji-harian': 'searchGajiHarian',
+    'koreksi-bulanan': 'searchKoreksiBulanan',
+    'koreksi-harian': 'searchKoreksiHarian',
+    'edit-absen': 'searchEditAbsen',
+    'pengguna': 'searchPengguna'
+  };
+  if (isModalVisible('driveFolderPickerModal')) {
+    const dfpInp = document.getElementById('dfpSearchFolder');
+    if (dfpInp) { dfpInp.focus(); dfpInp.select(); return true; }
+  }
+  if (hasAnyOpenModal()) return false;
+  const targetId = searchMap[activePageId];
+  const inp = targetId ? document.getElementById(targetId) : null;
+  if (inp) {
+    inp.focus();
+    inp.select();
+    return true;
+  }
+  return false;
+}
+
+function triggerActivePageRefresh() {
+  if (hasAnyOpenModal()) return false;
+  if (activePageId === 'absen-bulanan') { refreshBulananData(); return true; }
+  if (activePageId === 'absen-harian' || activePageId === 'dashboard') { loadData(); return true; }
+  if (activePageId === 'data-karyawan' || activePageId === 'edit-absen') { loadKaryawanData(true); return true; }
+  if (activePageId === 'gaji-bulanan') { refreshGajiBulananData(); return true; }
+  if (activePageId === 'gaji-harian') { refreshGajiHarianData(); return true; }
+  if (activePageId === 'koreksi-bulanan') { refreshKoreksiBulananData(); return true; }
+  if (activePageId === 'koreksi-harian') { refreshKoreksiHarianData(); return true; }
+  if (activePageId === 'laporan-bulanan') { refreshLaporanBulananData(); return true; }
+  if (activePageId === 'laporan-harian') { refreshLaporanHarianData(); return true; }
+  if (activePageId === 'pengguna') { loadPenggunaData(true); return true; }
+  if (activePageId === 'waktu-aktif-wa') { loadWaGajiActiveConfig(true); return true; }
+  return false;
+}
+
+function triggerActivePrintShortcut() {
+  if (isModalVisible('gajiHarianSlipModal')) {
+    printGajiHarianSlip();
+    return true;
+  }
+  if (hasAnyOpenModal()) return false;
+  if (activePageId === 'laporan-bulanan') {
+    printLaporanGajiBulanan();
+    return true;
+  }
+  if (activePageId === 'laporan-harian') {
+    printLaporanGajiHarian();
+    return true;
+  }
+  if (activePageId === 'absen-bulanan' || activePageId === 'absen-harian') {
+    window.print();
+    return true;
+  }
+  return false;
+}
+
 document.addEventListener('keydown', function (e) {
-  if (e.key === 'Escape') {
-    if (!document.getElementById('appAlertModal').classList.contains('hidden')) {
+  const key = e.key || '';
+  const keyLower = key.toLowerCase();
+  const isCtrlOrMeta = e.ctrlKey || e.metaKey;
+  const activeEl = document.activeElement;
+  const tagName = activeEl && activeEl.tagName ? activeEl.tagName.toUpperCase() : '';
+  const isTypingField = tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT' || Boolean(activeEl && activeEl.isContentEditable);
+
+  // 1. F1 atau Alt+H -> Buka / Tutup Modal Panduan Shortcut
+  if (key === 'F1' || (e.altKey && !isCtrlOrMeta && keyLower === 'h')) {
+    e.preventDefault();
+    if (isModalVisible('shortcutHelpModal')) {
+      closeShortcutHelpModal();
+    } else {
+      openShortcutHelpModal();
+    }
+    return;
+  }
+
+  // 2. Escape -> Bersihkan kotak pencarian jika fokus & tidak ada modal, atau tutup modal paling atas
+  if (key === 'Escape') {
+    if (isModalVisible('appAlertModal')) {
       closeAppAlert();
+      return;
+    }
+    if (isModalVisible('shortcutHelpModal')) {
+      closeShortcutHelpModal();
+      return;
+    }
+    if (!hasAnyOpenModal() && activeEl && tagName === 'INPUT' && activeEl.type === 'search' && activeEl.value) {
+      e.preventDefault();
+      activeEl.value = '';
+      activeEl.dispatchEvent(new Event('input', { bubbles: true }));
       return;
     }
     closeEmployeeModal();
@@ -2006,6 +2489,108 @@ document.addEventListener('keydown', function (e) {
     closeEditAbsenModal();
     closeInputAbsenModal();
     closePenggunaFormModal();
+    return;
+  }
+
+  // 3. Saat Dialog Konfirmasi (#appAlertModal) terbuka -> Enter langsung setujui / tutup
+  if (isModalVisible('appAlertModal')) {
+    if (key === 'Enter' && !appAlertLocked) {
+      e.preventDefault();
+      if (typeof appAlertConfirmHandler === 'function') {
+        runAppAlertConfirm();
+      } else {
+        closeAppAlert();
+      }
+    }
+    return;
+  }
+
+  // 4. Ctrl+S / Ctrl+Enter / Alt+S -> Simpan Form atau Laporan Aktif
+  if ((isCtrlOrMeta && (keyLower === 's' || key === 'Enter')) || (e.altKey && !isCtrlOrMeta && keyLower === 's')) {
+    e.preventDefault();
+    triggerGlobalSaveShortcut(e);
+    return;
+  }
+
+  // 5. Alt + Panah Kiri / Panah Kanan -> Pindah Karyawan Sebelumnya / Berikutnya di dalam Modal
+  if (e.altKey && !isCtrlOrMeta && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+    if (navigateActiveModalEmployee(key === 'ArrowLeft' ? -1 : 1)) {
+      e.preventDefault();
+      return;
+    }
+  }
+
+  // 6. Alt + Delete -> Hapus Gaji Harian / Reset Koreksi ke Data Asli
+  if (e.altKey && !isCtrlOrMeta && (key === 'Delete' || key === 'Backspace')) {
+    if (isModalVisible('gajiHarianEditModal')) {
+      const delBtn = document.getElementById('gheDeleteBtn');
+      if (delBtn && !delBtn.disabled) {
+        e.preventDefault();
+        confirmDeleteGajiHarianMaster();
+        return;
+      }
+    }
+    if (isModalVisible('koreksiGajiBulananModal') && activeKoreksiBulananCtx && activeKoreksiBulananCtx.hasSaved) {
+      e.preventDefault();
+      resetKoreksiGajiBulananToOriginal();
+      return;
+    }
+    if (isModalVisible('koreksiGajiHarianModal') && activeKoreksiCtx && activeKoreksiCtx.hasSaved) {
+      e.preventDefault();
+      resetKoreksiGajiToOriginal();
+      return;
+    }
+  }
+
+  // 7. Navigasi Enter / Shift+Enter antar input pada Form Koreksi Gaji Bulanan & Harian
+  if ((key === 'Enter') && !isCtrlOrMeta && !e.altKey && activeEl && tagName === 'INPUT') {
+    const korForm = activeEl.closest ? activeEl.closest('#koreksiGajiBulananForm, #koreksiGajiHarianForm') : null;
+    if (korForm) {
+      const navInputs = Array.from(korForm.querySelectorAll('input:not([type="hidden"]):not([readonly]):not(:disabled)'));
+      const idx = navInputs.indexOf(activeEl);
+      if (idx !== -1) {
+        e.preventDefault();
+        const nextIdx = e.shiftKey ? idx - 1 : idx + 1;
+        if (nextIdx >= 0 && nextIdx < navInputs.length) {
+          navInputs[nextIdx].focus();
+          if (typeof navInputs[nextIdx].select === 'function') navInputs[nextIdx].select();
+        } else if (!e.shiftKey) {
+          triggerGlobalSaveShortcut(e);
+        }
+        return;
+      }
+    }
+  }
+
+  // 8. Ctrl+F atau tombol '/' (saat tidak mengetik) -> Fokus Kotak Cari Karyawan
+  if ((isCtrlOrMeta && !e.altKey && keyLower === 'f') || (!isCtrlOrMeta && !e.altKey && !isTypingField && key === '/')) {
+    if (focusActivePageSearch()) {
+      e.preventDefault();
+      return;
+    }
+  }
+
+  // 9. Alt+R -> Refresh halaman aktif
+  if (e.altKey && !isCtrlOrMeta && keyLower === 'r') {
+    if (triggerActivePageRefresh()) {
+      e.preventDefault();
+      return;
+    }
+  }
+
+  // 10. Alt+B -> Toggle Sidebar
+  if (e.altKey && !isCtrlOrMeta && keyLower === 'b') {
+    e.preventDefault();
+    toggleSidebar();
+    return;
+  }
+
+  // 11. Ctrl+P -> Cetak Laporan / Slip / Tabel Aktif
+  if (isCtrlOrMeta && !e.altKey && keyLower === 'p') {
+    if (triggerActivePrintShortcut()) {
+      e.preventDefault();
+      return;
+    }
   }
 });
 
@@ -2477,11 +3062,25 @@ function loadGajiHarianMaster(forceReload, onDone) {
 function findGajiMasterByNik(emp) {
   if (!emp || !gajiHarianMasterData) return null;
   const empNik = normalizeTextKey(emp.nik);
+  const rawKtp = String(emp.noKtp || '').trim();
+  const empKtp = (rawKtp && rawKtp !== '-') ? normalizeTextKey(rawKtp) : '';
+  const empNama = normalizeTextKey(emp.nama);
   if (empNik && gajiHarianMasterData.byNik && gajiHarianMasterData.byNik[empNik]) {
     return gajiHarianMasterData.byNik[empNik];
   }
-  if (empNik && Array.isArray(gajiHarianMasterData.rows)) {
-    const hit = gajiHarianMasterData.rows.find(r => normalizeTextKey(r.nik) === empNik);
+  if (empKtp && gajiHarianMasterData.byNik && gajiHarianMasterData.byNik[empKtp]) {
+    return gajiHarianMasterData.byNik[empKtp];
+  }
+  if (empNama && gajiHarianMasterData.byNama && gajiHarianMasterData.byNama[empNama]) {
+    return gajiHarianMasterData.byNama[empNama];
+  }
+  if (Array.isArray(gajiHarianMasterData.rows)) {
+    const hit = gajiHarianMasterData.rows.find(function (r) {
+      const rNik = normalizeTextKey(r.nik);
+      return (empNik && rNik === empNik)
+        || (empKtp && rNik === empKtp)
+        || (empNama && normalizeTextKey(r.nama) === empNama);
+    });
     if (hit) return hit;
   }
   return null;
@@ -2736,6 +3335,8 @@ function submitGajiHarianEditForm(event) {
     }
     setGajiHarianEditMsg('success', res.message || 'Perubahan gaji berhasil disimpan ke GJKaryHarian.');
     renderGajiHarianGrid();
+    renderKoreksiHarianGrid();
+    renderLaporanGajiHarianTable();
   };
   const onFailure = function (err) {
     saveBtn.disabled = false;
@@ -2785,6 +3386,8 @@ function confirmDeleteGajiHarianMaster() {
     renderGajiHarianEditModal();
     setGajiHarianEditMsg('success', res.message || 'Data gaji berhasil dihapus dari GJKaryHarian.');
     renderGajiHarianGrid();
+    renderKoreksiHarianGrid();
+    renderLaporanGajiHarianTable();
   };
   const onFailure = function (err) {
     saveBtn.disabled = false;
@@ -5344,8 +5947,8 @@ function buildComputedLaporanHarianRows() {
     const khKey = buildKoreksiKey(emp.nik, getActivePeriodInfo());
     const khAtt = resolveKoreksiAttendanceValues('harian', khKey, savedKor, stats);
 
-    const basic = salaryRow ? (Number(salaryRow.gajiPokok) || 0) : 0;
-    const lemburPerJam = salaryRow ? (Number(salaryRow.lemburPerJam) || 0) : 0;
+    const basic = salaryRow ? Math.round(Number(salaryRow.gajiPokok) || 0) : 0;
+    const lemburPerJam = salaryRow ? Math.round(Number(salaryRow.lemburPerJam) || Math.round(basic / 7)) : 0;
     const hari = savedKor ? (Number(savedKor.hariKoreksi) || 0) : stats.hariKerjaBayar;
     const lembur = savedKor ? (Number(savedKor.lemburKoreksi) || 0) : stats.totalLemburJam;
     const pemasukan = savedKor ? ((Number(savedKor.masukFee) || 0) + (Number(savedKor.masukBonus) || 0) + (Number(savedKor.masukLainnya) || 0)) : 0;
@@ -5366,6 +5969,7 @@ function buildComputedLaporanHarianRows() {
       alpa: khAtt.alpaInit,
       terlambat: khAtt.terlambatInit,
       basic: basic,
+      lemburPerJam: lemburPerJam,
       pemasukan: pemasukan,
       potongan: potongan,
       totalGaji: totalGaji
@@ -5877,13 +6481,31 @@ function renderLaporanGajiHarianTable() {
       const nk = String((dr && dr.nik) || '').trim().toLowerCase();
       const nm = String((dr && dr.nama) || '').trim().toLowerCase().replace(/\s+/g, ' ');
       const matched = (nk && computedByNik[nk]) || (nm && computedByNama[nm]) || null;
+      const salMaster = findGajiMasterByNik(matched || dr);
+      const hariVal = Number(dr && dr.hari) || 0;
+      const lemburVal = Number(dr && dr.lembur) || 0;
+      const pemasukanVal = Number(dr && dr.pemasukan) || 0;
+      const potonganVal = Number(dr && dr.potongan) || 0;
+      const liveBasic = salMaster
+        ? Math.round(Number(salMaster.gajiPokok) || 0)
+        : (matched ? Math.round(Number(matched.basic) || 0) : Math.round(Number(dr && dr.basic) || 0));
+      const liveLemburPerJam = salMaster
+        ? Math.round(Number(salMaster.lemburPerJam) || Math.round(liveBasic / 7))
+        : (matched ? Math.round(Number(matched.lemburPerJam) || Math.round(liveBasic / 7)) : Math.round(liveBasic / 7));
+      const liveTotalGaji = (salMaster || matched)
+        ? Math.round((hariVal * liveBasic) + (lemburVal * liveLemburPerJam) + pemasukanVal - potonganVal)
+        : Math.round(Number(dr && dr.totalGaji) || 0);
+
       return Object.assign({}, dr, {
         idNik: matched ? matched.idNik : String((dr && (dr.idNik || dr.nik)) || '').trim(),
         noKtp: matched ? matched.noKtp : String((dr && dr.noKtp) || '').trim(),
         izin: matched ? matched.izin : (Number(dr && dr.izin) || 0),
         sakit: matched ? matched.sakit : (Number(dr && dr.sakit) || 0),
         alpa: matched ? matched.alpa : (Number(dr && dr.alpa) || 0),
-        terlambat: matched ? matched.terlambat : (Number(dr && dr.terlambat) || 0)
+        terlambat: matched ? matched.terlambat : (Number(dr && dr.terlambat) || 0),
+        basic: liveBasic,
+        lemburPerJam: liveLemburPerJam,
+        totalGaji: liveTotalGaji
       });
     });
     sourceLabel = 'Sheet Drive: ' + (driveReport.sheetName || (rec && rec.sheetName) || '-');
@@ -6431,14 +7053,38 @@ function onGajiBulananFieldInput(inp) {
 }
 
 function onGajiBulananEnterNav(event, currentInp) {
-  if (event.key !== 'Enter') return;
+  const key = event.key;
+  if ((event.ctrlKey || event.metaKey) && (key === 'Enter' || key === 's' || key === 'S')) {
+    event.preventDefault();
+    event.stopPropagation();
+    submitGajiBulananEditForm(event);
+    return;
+  }
+  if (key !== 'Enter' && key !== 'ArrowDown' && key !== 'ArrowUp') return;
   event.preventDefault();
   const inputs = Array.from(document.querySelectorAll('#gajiBulananEditForm .gbe-nav-input'));
   const curIdx = inputs.indexOf(currentInp);
-  if (curIdx !== -1 && curIdx < inputs.length - 1) {
+  if (curIdx === -1) return;
+
+  const goPrev = key === 'ArrowUp' || (key === 'Enter' && event.shiftKey);
+  if (goPrev) {
+    if (curIdx > 0) {
+      inputs[curIdx - 1].focus();
+      inputs[curIdx - 1].select();
+      if (typeof inputs[curIdx - 1].scrollIntoView === 'function') {
+        inputs[curIdx - 1].scrollIntoView({ block: 'nearest' });
+      }
+    }
+    return;
+  }
+
+  if (curIdx < inputs.length - 1) {
     inputs[curIdx + 1].focus();
     inputs[curIdx + 1].select();
-  } else {
+    if (typeof inputs[curIdx + 1].scrollIntoView === 'function') {
+      inputs[curIdx + 1].scrollIntoView({ block: 'nearest' });
+    }
+  } else if (key === 'Enter') {
     submitGajiBulananEditForm(event);
   }
 }
@@ -6620,16 +7266,24 @@ function getSavedKoreksiGajiBulananForEmployee(emp, explicitPeriod) {
 function findGajiBulananMasterForEmployee(emp) {
   if (!emp || !gajiBulananMasterData) return null;
   const empNik = normalizeTextKey(emp.nik);
+  const rawKtp = String(emp.noKtp || '').trim();
+  const empKtp = (rawKtp && rawKtp !== '-') ? normalizeTextKey(rawKtp) : '';
   const empNama = normalizeTextKey(emp.nama);
   if (empNik && gajiBulananMasterData.byNik && gajiBulananMasterData.byNik[empNik]) {
     return gajiBulananMasterData.byNik[empNik];
+  }
+  if (empKtp && gajiBulananMasterData.byNik && gajiBulananMasterData.byNik[empKtp]) {
+    return gajiBulananMasterData.byNik[empKtp];
   }
   if (empNama && gajiBulananMasterData.byNama && gajiBulananMasterData.byNama[empNama]) {
     return gajiBulananMasterData.byNama[empNama];
   }
   if (Array.isArray(gajiBulananMasterData.rows)) {
     const hit = gajiBulananMasterData.rows.find(function (r) {
-      return (empNik && normalizeTextKey(r.nik) === empNik) || (empNama && normalizeTextKey(r.nama) === empNama);
+      const rNik = normalizeTextKey(r.nik);
+      return (empNik && rNik === empNik)
+        || (empKtp && rNik === empKtp)
+        || (empNama && normalizeTextKey(r.nama) === empNama);
     });
     if (hit) return hit;
   }
@@ -6841,29 +7495,17 @@ function renderKoreksiGajiBulananModal() {
   const salRow = findGajiBulananMasterForEmployee(emp);
   const savedKor = getSavedKoreksiGajiBulananForEmployee(emp, period);
 
+  const empBagianResolved = String(emp.bagian || (salRow && salRow.bagian) || (attRow && attRow.bagian) || '').trim();
+  const isSecurity = isSecurityBagian(empBagianResolved);
   const jamLemburAsli = Math.round((Number(stats.totalLemburJam) || 0) * 100) / 100;
-  const hariMealAsli = Number(stats.hadirHari) || 0;
+  const hariMealAsli = isSecurity ? 0 : (Number(stats.hadirHari) || 0);
 
   const gajiPokokAsli = salRow ? Math.round(Number(salRow.gajiPokok) || 0) : 0;
   const tunjProyekAsli = salRow ? Math.round(Number(salRow.tunjProyek) || 0) : 0;
   const tunjTransportAsli = salRow ? Math.round(Number(salRow.tunjTransport) || 0) : 0;
   const tunjPensiunAsli = salRow ? Math.round(Number(salRow.tunjPensiun) || 0) : 0;
-  const rawUangMakan = salRow ? (Number(salRow.uangMakan) || 0) : 0;
-  const makanHint = (gajiBulananMasterData && gajiBulananMasterData.uangMakanModeHint) || 'auto';
-  const isDailyMeal = rawUangMakan > 0 && (makanHint === 'daily' || rawUangMakan <= 150000);
-  let tarifMealPerHari = 0;
-  if (rawUangMakan > 0) {
-    if (isDailyMeal) {
-      tarifMealPerHari = rawUangMakan;
-    } else if (rawUangMakan % 27500 === 0) {
-      tarifMealPerHari = 27500;
-    } else if (hariMealAsli > 0) {
-      tarifMealPerHari = Math.round(rawUangMakan / hariMealAsli);
-    } else {
-      tarifMealPerHari = Math.round(rawUangMakan / 26);
-    }
-  }
-  const uangMakanAsli = isDailyMeal ? Math.round(hariMealAsli * rawUangMakan) : Math.round(rawUangMakan);
+  const tarifMealPerHari = TARIF_MEAL_BULANAN_PER_HARI;
+  const uangMakanAsli = calcUangMakanBulanan(hariMealAsli);
   const insentiveProyekAsli = salRow ? Math.round(Number(salRow.insentiveProyek) || 0) : 0;
   const lemburAsli = calcLemburBulananNominal(gajiPokokAsli, jamLemburAsli);
 
@@ -6890,13 +7532,15 @@ function renderKoreksiGajiBulananModal() {
   );
 
   const jamLemburInit = (savedKor && !isCustomDateRange && korEditedJamLembur) ? (Number(savedKor.jamLemburKoreksi) || 0) : jamLemburAsli;
-  const hariMealInit = (savedKor && !isCustomDateRange && korEditedHariMeal) ? (Number(savedKor.hariMealKoreksi) || 0) : hariMealAsli;
-  const uangMakanInit = uangMakanAsli;
+  const hariMealInit = isSecurity ? 0 : ((savedKor && !isCustomDateRange && korEditedHariMeal) ? (Number(savedKor.hariMealKoreksi) || 0) : hariMealAsli);
+  const uangMakanInit = calcUangMakanBulanan(hariMealInit);
   const masukFeeInit = savedKor ? Math.round(Number(savedKor.masukFee) || 0) : 0;
   const masukBonusInit = savedKor ? Math.round(Number(savedKor.masukBonus) || 0) : 0;
   const savedMasukLemburVal = savedKor ? Math.round(Number(savedKor.masukLembur !== undefined ? savedKor.masukLembur : savedKor.lembur) || 0) : 0;
-  const savedLemburAsliAuto = savedKor ? calcLemburBulananNominal(gajiPokokAsli, Number(savedKor.jamLemburAsli) || 0) : 0;
-  const korEditedLemburNominal = Boolean(savedKor && savedMasukLemburVal > 0 && (korEditedJamLembur || savedMasukLemburVal !== savedLemburAsliAuto));
+  const savedGpAtSave = savedKor ? Math.round(Number(savedKor.gajiPokok) || gajiPokokAsli) : gajiPokokAsli;
+  const savedJlAtSave = savedKor ? (Number(korEditedJamLembur ? savedKor.jamLemburKoreksi : savedKor.jamLemburAsli) || 0) : 0;
+  const savedLemburFormulaAtSave = savedKor ? calcLemburBulananNominal(savedGpAtSave, savedJlAtSave) : 0;
+  const korEditedLemburNominal = Boolean(savedKor && savedMasukLemburVal > 0 && Math.abs(savedMasukLemburVal - savedLemburFormulaAtSave) > 2);
   const masukLemburInit = (!isCustomDateRange && korEditedLemburNominal) ? savedMasukLemburVal : calcLemburBulananNominal(gajiPokokAsli, jamLemburInit);
   const masukLainnyaInit = savedKor ? Math.round(Number(savedKor.masukLainnya) || 0) : 0;
 
@@ -6911,6 +7555,7 @@ function renderKoreksiGajiBulananModal() {
     emp: emp,
     period: period,
     key: kbKey,
+    isSecurity: isSecurity,
     jamLemburAsli: jamLemburAsli,
     hariMealAsli: hariMealAsli,
     izinAsli: kbAtt.izinAsli,
@@ -6977,12 +7622,12 @@ function renderKoreksiGajiBulananModal() {
     + '          <div class="kh-input-meta"><span>Asli: <strong>' + escapeHtml(formatNumIndo(jamLemburAsli)) + ' Jam</strong></span><span>Rumus: <strong>(GP / 26) / 8 &times; Jam</strong></span></div>'
     + '        </div>'
     + '        <div class="kh-input-card">'
-    + '          <label for="kbEditHariMeal"><span>Hari Meal</span><span style="font-size:11px; color:#2563eb;">Dapat Dikoreksi</span></label>'
+    + '          <label for="kbEditHariMeal"><span>Hari Meal</span><span style="font-size:11px; color:' + (isSecurity ? '#64748b' : '#2563eb') + ';">' + (isSecurity ? 'Khusus Security (Kosong)' : 'Dapat Dikoreksi') + '</span></label>'
     + '          <div class="kh-input-row">'
-    + '            <input id="kbEditHariMeal" type="number" step="any" min="0" required value="' + escapeHtml(String(hariMealInit)) + '" oninput="onKoreksiBulananHariMealInput()" onchange="onKoreksiBulananHariMealInput()" />'
+    + '            <input id="kbEditHariMeal" type="number" step="any" min="0" required value="' + escapeHtml(String(hariMealInit)) + '"' + (isSecurity ? ' readonly style="background:#f1f5f9; color:#64748b;"' : '') + ' oninput="onKoreksiBulananHariMealInput()" onchange="onKoreksiBulananHariMealInput()" />'
     + '            <span class="kh-input-unit">Hari</span>'
     + '          </div>'
-    + '          <div class="kh-input-meta"><span>Asli: <strong>' + escapeHtml(formatNumIndo(hariMealAsli)) + ' Hari</strong></span><span>Uang Makan: <strong>' + escapeHtml(formatRupiah(uangMakanAsli)) + ' (Tetap)</strong></span></div>'
+    + '          <div class="kh-input-meta"><span>' + (isSecurity ? 'Bagian Security: <strong>Tanpa Hari Meal</strong>' : ('Asli: <strong>' + escapeHtml(formatNumIndo(hariMealAsli)) + ' Hari</strong>')) + '</span><span>Rumus: <strong>Hari Meal &times; Rp 27.500</strong></span></div>'
     + '        </div>'
     + buildKoreksiAttendanceInputCardsHtml('kb', stats, kbAtt)
     + '      </div>'
@@ -7050,6 +7695,20 @@ function renderKoreksiGajiBulananModal() {
   recalcKoreksiGajiBulananPreview();
 }
 
+const TARIF_MEAL_BULANAN_PER_HARI = 27500;
+
+function isSecurityBagian(bagianText) {
+  const s = String(bagianText || '').trim().toLowerCase();
+  if (!s) return false;
+  return /\bsecurity\b/.test(s);
+}
+
+function calcUangMakanBulanan(hariMeal) {
+  const hm = Math.max(0, Number(hariMeal) || 0);
+  if (hm <= 0) return 0;
+  return Math.round(hm * TARIF_MEAL_BULANAN_PER_HARI);
+}
+
 function calcLemburBulananNominal(gajiPokok, jamLembur) {
   const gp = Math.max(0, Number(gajiPokok) || 0);
   const jl = Math.max(0, Number(jamLembur) || 0);
@@ -7071,7 +7730,12 @@ function onKoreksiBulananJamLemburInput() {
 
 function onKoreksiBulananHariMealInput() {
   if (activeKoreksiBulananCtx) {
-    activeKoreksiBulananCtx.uangMakanCurrent = activeKoreksiBulananCtx.uangMakanAsli;
+    const hmEl = document.getElementById('kbEditHariMeal');
+    if (activeKoreksiBulananCtx.isSecurity && hmEl) {
+      hmEl.value = '0';
+    }
+    const hm = activeKoreksiBulananCtx.isSecurity ? 0 : (hmEl ? Math.max(0, Number(hmEl.value) || 0) : 0);
+    activeKoreksiBulananCtx.uangMakanCurrent = calcUangMakanBulanan(hm);
   }
   recalcKoreksiGajiBulananPreview();
 }
@@ -7083,7 +7747,7 @@ function readKoreksiBulananFormValues() {
     return el ? Math.max(0, Number(el.value) || 0) : 0;
   };
   const jamLemburKoreksi = getNum('kbEditJamLembur');
-  const hariMealKoreksi = getNum('kbEditHariMeal');
+  const hariMealKoreksi = ctx.isSecurity ? 0 : getNum('kbEditHariMeal');
   const izinKoreksi = getNum('kbEditIzin');
   const sakitKoreksi = getNum('kbEditSakit');
   const alpaKoreksi = getNum('kbEditAlpa');
@@ -7092,7 +7756,7 @@ function readKoreksiBulananFormValues() {
   const tunjProyek = Math.round(Number(ctx.tunjProyekAsli) || 0);
   const tunjTransport = Math.round(Number(ctx.tunjTransportAsli) || 0);
   const tunjPensiun = Math.round(Number(ctx.tunjPensiunAsli) || 0);
-  const uangMakan = Math.round(Number(ctx.uangMakanAsli) || 0);
+  const uangMakan = calcUangMakanBulanan(hariMealKoreksi);
   const insentiveProyek = Math.round(Number(ctx.insentiveProyekAsli) || 0);
   const subtotalGajiTetap = gajiPokok + tunjProyek + tunjTransport + tunjPensiun + uangMakan + insentiveProyek;
 
@@ -7228,6 +7892,7 @@ function submitKoreksiGajiBulananForm(event) {
       '<div><span>Karyawan</span><strong>' + escapeHtml(ctx.emp.nama || '-') + ' (' + escapeHtml(ctx.emp.nik || '-') + ')</strong></div>'
       + '<div><span>Periode</span><strong>' + escapeHtml(ctx.period.bulan + ' ' + ctx.period.tahun) + '</strong></div>'
       + '<div><span>Jam Lembur / Hari Meal</span><strong>' + escapeHtml(formatNumIndo(vals.jamLemburKoreksi) + ' Jam / ' + formatNumIndo(vals.hariMealKoreksi) + ' Hari') + '</strong></div>'
+      + '<div><span>Uang Makan (Hari Meal &times; 27.500)</span><strong>' + escapeHtml(formatRupiah(vals.uangMakan)) + '</strong></div>'
       + '<div><span>Izin / Sakit / Alpa</span><strong>' + escapeHtml(formatNumIndo(vals.izinKoreksi) + ' / ' + formatNumIndo(vals.sakitKoreksi) + ' / ' + formatNumIndo(vals.alpaKoreksi) + ' Hari') + '</strong></div>'
       + '<div><span>Terlambat</span><strong>' + escapeHtml(formatDurasiMenitIndo(vals.terlambatKoreksi) + ' (' + formatNumIndo(vals.terlambatKoreksi) + ' mnt)') + '</strong></div>'
       + '<div><span>Pemasukan (+) / Potongan (-)</span><strong>' + escapeHtml('+' + formatRupiah(vals.totalPemasukan) + ' / -' + formatRupiah(vals.totPotongan)) + '</strong></div>'
@@ -7736,6 +8401,7 @@ function buildComputedLaporanBulananRows() {
     // ID NIK (emp.nik) tetap digunakan sebagai acuan pencocokan data ke GJKaryBulanan, DtAbsen, dan KoreksiGajiBulanan
     const empRef = {
       nik: String(emp.nik || '').trim(),
+      noKtp: String(emp.noKtp || '').trim(),
       nama: String(emp.nama || '').trim()
     };
     // Tampilan kolom NIK pada laporan untuk karyawan (bukan Direksi) diambil dari No KTP pada DataKaryawan
@@ -7760,6 +8426,10 @@ function buildComputedLaporanBulananRows() {
     }
 
     const bagian = String(emp.bagian || sal.bagian || attBagian || '').trim();
+    const isSecurity = isSecurityBagian(bagian);
+    if (isSecurity) {
+      hariMeal = 0;
+    }
     const savedKor = getSavedKoreksiGajiBulananForEmployee(empRef);
     const kbKey = buildKoreksiBulananKey(empRef.nik, getActiveBulananPeriodInfo());
     const kbAtt = resolveKoreksiAttendanceValues('bulanan', kbKey, savedKor, empStats);
@@ -7770,7 +8440,7 @@ function buildComputedLaporanBulananRows() {
       savedKor && Math.abs((Number(savedKor.jamLemburKoreksi) || 0) - (Number(savedKor.jamLemburAsli) || 0)) > 0.0001
     );
     const korEditedHariMeal = Boolean(
-      savedKor && Math.abs((Number(savedKor.hariMealKoreksi) || 0) - (Number(savedKor.hariMealAsli) || 0)) > 0.0001
+      !isSecurity && savedKor && Math.abs((Number(savedKor.hariMealKoreksi) || 0) - (Number(savedKor.hariMealAsli) || 0)) > 0.0001
     );
     if (savedKor && !isCustomDateRange) {
       if (korEditedJamLembur) {
@@ -7780,38 +8450,32 @@ function buildComputedLaporanBulananRows() {
         hariMeal = Number(savedKor.hariMealKoreksi) || 0;
       }
     }
-
-    const gajiPokok = savedKor ? Math.round(Number(savedKor.gajiPokok) || 0) : Math.round(Number(sal.gajiPokok) || 0);
-    const tunjProyek = savedKor ? Math.round(Number(savedKor.tunjProyek) || 0) : Math.round(Number(sal.tunjProyek) || 0);
-    const tunjTransport = savedKor ? Math.round(Number(savedKor.tunjTransport) || 0) : Math.round(Number(sal.tunjTransport) || 0);
-    const tunjPensiun = savedKor ? Math.round(Number(savedKor.tunjPensiun) || 0) : Math.round(Number(sal.tunjPensiun) || 0);
-
-    const rawUangMakan = Number(sal.uangMakan) || 0;
-    let uangMakan = 0;
-    if (rawUangMakan > 0) {
-      if (makanMode === 'daily') {
-        uangMakan = Math.round(hariMealAsli * rawUangMakan);
-      } else if (makanMode === 'flat') {
-        uangMakan = Math.round(rawUangMakan);
-      } else {
-        if (makanHint === 'daily' || rawUangMakan <= 150000) {
-          uangMakan = Math.round(hariMealAsli * rawUangMakan);
-        } else {
-          uangMakan = Math.round(rawUangMakan);
-        }
-      }
+    if (isSecurity) {
+      hariMeal = 0;
     }
 
-    // Kolom Lembur (Rp): rumus otomatis (Gaji Pokok / 26) / 8 * Jam Lembur (saat rentang tanggal kustom selalu mengikuti database)
+    // Komponen Gaji tetap (Gaji Pokok, Tunj. Proyek, Tunj. Transport, Tunj. Pensiun, Insentive Proyek)
+    // selalu diambil langsung dari Database Gaji Karyawan (GJKaryBulanan)
+    const gajiPokok = Math.round(Number(sal.gajiPokok) || 0);
+    const tunjProyek = Math.round(Number(sal.tunjProyek) || 0);
+    const tunjTransport = Math.round(Number(sal.tunjTransport) || 0);
+    const tunjPensiun = Math.round(Number(sal.tunjPensiun) || 0);
+
+    // Kolom Uang Makan (Rp): rumus otomatis Hari Meal x 27.500
+    const uangMakan = calcUangMakanBulanan(hariMeal);
+
+    // Kolom Lembur (Rp): rumus otomatis (Gaji Pokok / 26) / 8 * Jam Lembur (mengikuti Gaji Pokok terbaru di database)
     const lemburAuto = calcLemburBulananNominal(gajiPokok, jamLembur);
     const savedLemburVal = savedKor ? Math.round(Number(savedKor.masukLembur !== undefined ? savedKor.masukLembur : savedKor.lembur) || 0) : 0;
-    const savedLemburAsliAuto = savedKor ? calcLemburBulananNominal(gajiPokok, Number(savedKor.jamLemburAsli) || 0) : 0;
-    const korEditedLemburNominal = Boolean(savedKor && savedLemburVal > 0 && (korEditedJamLembur || savedLemburVal !== savedLemburAsliAuto));
+    const savedGpAtSave = savedKor ? Math.round(Number(savedKor.gajiPokok) || gajiPokok) : gajiPokok;
+    const savedJlAtSave = savedKor ? (Number(korEditedJamLembur ? savedKor.jamLemburKoreksi : savedKor.jamLemburAsli) || 0) : 0;
+    const savedLemburFormulaAtSave = savedKor ? calcLemburBulananNominal(savedGpAtSave, savedJlAtSave) : 0;
+    const korEditedLemburNominal = Boolean(savedKor && savedLemburVal > 0 && Math.abs(savedLemburVal - savedLemburFormulaAtSave) > 2);
     const lembur = (!isCustomDateRange && korEditedLemburNominal) ? savedLemburVal : lemburAuto;
-    const extraPemasukan = savedKor
+    const extraPemasukan = (savedKor && !isCustomDateRange)
       ? (Math.round(Number(savedKor.masukFee) || 0) + Math.round(Number(savedKor.masukBonus) || 0) + Math.round(Number(savedKor.masukLainnya) || 0))
       : 0;
-    const insentiveProyek = (savedKor ? Math.round(Number(savedKor.insentiveProyek) || 0) : Math.round(Number(sal.insentiveProyek) || 0)) + extraPemasukan;
+    const insentiveProyek = Math.round(Number(sal.insentiveProyek) || 0) + extraPemasukan;
     const gajiKotor = gajiPokok + tunjProyek + tunjTransport + tunjPensiun + uangMakan + lembur + insentiveProyek;
 
     const koperasi = savedKor ? Math.round(Number(savedKor.koperasi) || 0) : Math.round(Number(sal.koperasi) || 0);
@@ -9365,6 +10029,7 @@ function onKaryawanModalBackdrop(event, modalId) {
     if (modalId === 'koreksiGajiHarianModal') closeKoreksiGajiHarianModal();
     if (modalId === 'koreksiGajiBulananModal') closeKoreksiGajiBulananModal();
     if (modalId === 'driveFolderPickerModal') closeDriveFolderPickerModal();
+    if (modalId === 'shortcutHelpModal') closeShortcutHelpModal();
   }
 }
 

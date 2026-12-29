@@ -4833,38 +4833,50 @@ table.attendance-table {
 
 .attendance-table th,
 .attendance-table td {
-  border-right: 1px solid var(--slate-200);
-  border-bottom: 1px solid var(--slate-200);
-  padding: 6px 8px;
+  border-right: 1px solid #dbdbe1;
+  border-bottom: 1px solid #dbdbe1;
+  padding: 4px 6px;
   white-space: nowrap;
   text-align: center;
 }
 
-/* Sticky Header Rows */
+.attendance-table tbody td {
+  height: 24px;
+  color: #1e293b;
+}
+
+/* Sticky Header Rows (Format matriks seperti gambar referensi) */
 .attendance-table thead tr.row-group th {
   position: sticky;
   top: 0;
-  height: 32px;
-  background: var(--navy-900);
+  height: 28px;
+  background: #244677;
   color: #ffffff;
   font-weight: 700;
   font-size: 12px;
   z-index: 15;
-  border-right: 1px solid rgba(255, 255, 255, 0.25);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.25);
+  border-right: 1px solid #3a5681;
+  border-bottom: 1px solid #3a5681;
+  padding: 4px 8px;
 }
 
 .attendance-table thead tr.row-sub th {
   position: sticky;
-  top: 32px;
-  height: 30px;
-  background: var(--navy-800);
-  color: #e2e8f0;
-  font-weight: 600;
-  font-size: 11px;
+  top: 28px;
+  height: 28px;
+  background: #3e5f90;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 11.5px;
   z-index: 15;
-  border-right: 1px solid rgba(255, 255, 255, 0.18);
-  border-bottom: 2px solid var(--navy-900);
+  border-right: 1px solid #3a5681;
+  border-bottom: 3px solid #c7c7c7;
+  padding: 4px 6px;
+}
+
+.attendance-table thead tr.row-sub th:not(.sticky-corner) {
+  width: 61px;
+  min-width: 61px;
 }
 
 /* Sticky Left Columns (No, Nama, Bagian) */
@@ -4920,10 +4932,12 @@ table.attendance-table {
   box-shadow: 3px 0 6px -2px rgba(15, 23, 42, 0.25);
 }
 
-.attendance-table tbody tr:nth-child(even) td.col-no,
-.attendance-table tbody tr:nth-child(even) td.col-nama,
-.attendance-table tbody tr:nth-child(even) td.col-bagian {
-  background: var(--slate-50);
+.attendance-table tbody tr:nth-child(odd) td {
+  background-color: #f8f8ff;
+}
+
+.attendance-table tbody tr:nth-child(even) td {
+  background-color: #ffffff;
 }
 
 .attendance-table tbody tr:hover td {
@@ -4989,6 +5003,14 @@ table.attendance-table {
   }
 }
 
+.modal-card > form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .modal-header {
   background: linear-gradient(135deg, var(--navy-900), var(--navy-800));
   color: #ffffff;
@@ -4997,6 +5019,7 @@ table.attendance-table {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
+  flex-shrink: 0;
 }
 
 .modal-header h2 {
@@ -5333,12 +5356,21 @@ table.attendance-table {
 }
 
 .attendance-table tbody td.data-cell {
-  min-width: 52px;
+  width: 61px;
+  min-width: 61px;
   font-variant-numeric: tabular-nums;
 }
 
-.day-divider {
-  border-left: 2px solid var(--slate-300) !important;
+.attendance-table tbody td.data-cell.status-bold {
+  font-weight: 700;
+}
+
+.attendance-table thead th.day-divider {
+  border-left: 2px solid #5778a8 !important;
+}
+
+.attendance-table tbody td.day-divider {
+  border-left: 2px solid #c7c7d1 !important;
 }
 
 /* Footer Status Bar */
@@ -5775,7 +5807,7 @@ table.attendance-table {
   }
 }
 
-/* Dark-Navy Modal Edit Gaji Karyawan Harian (Sheet: GJKaryHarian) */
+/* Dark-Navy Modal Edit Gaji Karyawan Harian & Bulanan */
 .ghe-modal-card {
   background: #0f1b33;
   color: #e2e8f0;
@@ -5783,7 +5815,8 @@ table.attendance-table {
   border-radius: 16px;
   width: 100%;
   max-width: 720px;
-  max-height: 90vh;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
   display: flex;
   flex-direction: column;
   box-shadow: 0 24px 64px rgba(2, 6, 23, 0.65);
@@ -5791,14 +5824,24 @@ table.attendance-table {
   animation: modalIn 0.16s ease-out;
 }
 
+.ghe-modal-card > form,
+.ghe-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .ghe-header {
-  padding: 18px 22px;
+  padding: 16px 22px;
   border-bottom: 1px solid rgba(148, 163, 184, 0.16);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   background: #0c172c;
+  flex-shrink: 0;
 }
 
 .ghe-header-left {
@@ -5850,11 +5893,35 @@ table.attendance-table {
 }
 
 .ghe-body {
-  padding: 20px 22px;
+  padding: 18px 22px;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) rgba(15, 23, 42, 0.4);
   display: flex;
   flex-direction: column;
   gap: 18px;
+}
+
+.ghe-body::-webkit-scrollbar {
+  width: 8px;
+}
+
+.ghe-body::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.45);
+  border-radius: 8px;
+}
+
+.ghe-body::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.42);
+  border-radius: 8px;
+}
+
+.ghe-body::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.68);
 }
 
 .ghe-sec-head {
@@ -6075,7 +6142,7 @@ table.attendance-table {
 }
 
 .ghe-footer {
-  padding: 14px 22px 18px;
+  padding: 14px 22px 16px;
   border-top: 1px solid rgba(148, 163, 184, 0.14);
   background: #0c172c;
   display: flex;
@@ -6083,6 +6150,7 @@ table.attendance-table {
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
+  flex-shrink: 0;
 }
 
 .ghe-footer-right {
@@ -6342,5 +6410,178 @@ table.attendance-table {
   .ghv-hero-rate {
     width: 100%;
     text-align: left;
+  }
+}
+
+/* Keyboard Shortcut Badges, Footer Hints & Help Modal */
+.ghe-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ghe-emp-nav-btn {
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(255, 255, 255, 0.05);
+  color: #cbd5e1;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.ghe-emp-nav-btn:hover {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.5);
+  color: #ffffff;
+}
+
+.ghe-footer-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.ghe-sc-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.btn-kbd-tag {
+  display: inline-block;
+  padding: 1px 5px;
+  margin-left: 4px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: inherit;
+  line-height: 1.3;
+}
+
+.btn .btn-kbd-tag {
+  background: rgba(15, 23, 42, 0.07);
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+.btn.btn-primary .btn-kbd-tag {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.32);
+}
+
+.topbar-right-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.topbar-shortcut-btn {
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid var(--slate-200);
+  background: var(--slate-50);
+  color: var(--slate-700);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.topbar-shortcut-btn:hover {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+}
+
+body[data-theme-mode="dark"] .topbar-shortcut-btn {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+body[data-theme-mode="dark"] .topbar-shortcut-btn:hover {
+  background: #334155;
+  color: #ffffff;
+}
+
+.sc-help-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.sc-help-group {
+  border: 1px solid var(--slate-200);
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: var(--slate-50);
+}
+
+.sc-help-group h4 {
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.45px;
+  color: var(--navy-800);
+  margin-bottom: 9px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--slate-200);
+}
+
+.sc-help-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 0;
+  font-size: 12px;
+  color: var(--slate-700);
+}
+
+.sc-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.sc-key {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 1px 0 #cbd5e1;
+  font-size: 11px;
+  font-weight: 700;
+  color: #0f172a;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+@media (max-width: 680px) {
+  .sc-help-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ghe-footer-shortcuts {
+    display: none;
   }
 }
