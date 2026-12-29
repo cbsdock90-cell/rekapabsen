@@ -6821,3 +6821,68 @@ body[data-theme-mode="dark"] .topbar-shortcut-btn:hover {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ==================== TOGGLE HIDE / SHOW KOLOM BAGIAN ==================== */
+.attendance-table.hide-bagian-col .col-bagian {
+  display: none !important;
+}
+
+.attendance-table.hide-bagian-col .col-nama {
+  box-shadow: 3px 0 6px -2px rgba(15, 23, 42, 0.14);
+}
+
+.btn-toggle-col {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.btn-toggle-col.is-hidden-state {
+  background: #eff6ff;
+  border-color: #3b82f6;
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.th-col-flex {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+}
+
+.th-bagian-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 2px 5px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+  font-family: inherit;
+  flex-shrink: 0;
+}
+
+.th-bagian-toggle:hover {
+  background: rgba(255, 255, 255, 0.28);
+  border-color: rgba(255, 255, 255, 0.7);
+}
+
+.attendance-table:not(.hide-bagian-col) .th-bagian-show-btn {
+  display: none;
+}
+
+@media print {
+  .th-bagian-toggle,
+  .btn-toggle-col {
+    display: none !important;
+  }
+}

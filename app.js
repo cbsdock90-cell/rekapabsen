@@ -1,5 +1,5 @@
 // Web App URL Google Apps Script (API JSON)
-const API_URL = 'https://script.google.com/macros/s/AKfycbwuWpdPgig1pRPZ9BRy8UG8dOHqcdMCIW8dPf8wGKhIZiR4GSFbvxX9NA7cbU_dLkyM/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbz-F6aituMsYIbIxMIyOQuLtBRfb1VknDDH6lMGxhImntnNkwBM4BpRgLA8tYLIUqQQ/exec';
 
 let currentData = null;
 let bulananData = null;
@@ -641,7 +641,9 @@ function renderDashboard(data) {
       const tlNum = parseNumIndo(dayVals.TL);
       if (tlNum !== null && tlNum > 0) grandTelatMenit += tlNum;
 
-      const otInfo = calculateDailyOvertime(dayVals, normRules, rounding);
+      const baseOtInfo = calculateDailyOvertime(dayVals, normRules, rounding);
+      const isHolidayConv = isDayHolidayConvertedToLbr(group, row, dayVals, data && data.holidayMap);
+      const otInfo = applyHolidayOvertimeConversion(baseOtInfo, isHolidayConv);
       if (otInfo.entries && otInfo.entries.length > 0) {
         empOtDays++;
         empOtPoints += otInfo.totalPoints;
@@ -821,6 +823,40 @@ function mapCanonicalAttendanceSubCol(rawLabel, hasExplicitHm) {
   return up;
 }
 
+function extractYmdFromAttendanceGroup(group) {
+  if (!group) return '';
+  if (group.ymd && /^\d{4}-\d{2}-\d{2}$/.test(String(group.ymd).trim())) {
+    return String(group.ymd).trim();
+  }
+  const m = String(group.title || '').match(/(\d{2})-(\d{2})-(\d{4})/);
+  return m ? (m[3] + '-' + m[2] + '-' + m[1]) : '';
+}
+
+function isYmdSunday(ymd) {
+  const m = String(ymd || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return false;
+  const dt = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+  return dt.getDay() === 0;
+}
+
+function getKnownHolidayMap() {
+  const merged = {};
+  if (currentData && currentData.holidayMap && typeof currentData.holidayMap === 'object') {
+    Object.assign(merged, currentData.holidayMap);
+  }
+  if (bulananData && bulananData.holidayMap && typeof bulananData.holidayMap === 'object') {
+    Object.assign(merged, bulananData.holidayMap);
+  }
+  return merged;
+}
+
+function isDateSundayOrHoliday(ymd, holidayMap) {
+  if (!ymd) return false;
+  if (isYmdSunday(ymd)) return true;
+  const map = holidayMap || getKnownHolidayMap();
+  return Boolean(map && map[ymd]);
+}
+
 function normalizeAttendanceDatasetFormat(data, options) {
   if (!data || !Array.isArray(data.dayGroups)) return data;
   const isBulanan = Boolean(options && options.isBulanan);
@@ -831,6 +867,7 @@ function normalizeAttendanceDatasetFormat(data, options) {
 
   const normLemburRules = normalizeLemburRules(data.lemburRules);
   const lemburRounding = Array.isArray(data.lemburRounding) ? data.lemburRounding : [];
+  const holidayMap = (data && data.holidayMap && typeof data.holidayMap === 'object') ? data.holidayMap : {};
 
   const groupPlans = data.dayGroups.map(group => {
     const subCols = (group && Array.isArray(group.subCols)) ? group.subCols : [];
@@ -846,20 +883,24 @@ function normalizeAttendanceDatasetFormat(data, options) {
     const isEightCol = subCols.length === 8 && TARGET_ORDER.every(k => slotOffsets[k] !== undefined);
     const isLegacySevenCol = !isEightCol && subCols.length === 7 && LEGACY7_SLOTS.every(k => slotOffsets[k] !== undefined);
     const isLegacySixCol = !isEightCol && !isLegacySevenCol && subCols.length === 6 && LEGACY6_SLOTS.every(k => slotOffsets[k] !== undefined);
+    const groupYmd = extractYmdFromAttendanceGroup(group);
+    const isHolidayOrSunday = Boolean((group && (group.isSunday || group.isHoliday)) || isDateSundayOrHoliday(groupYmd, holidayMap));
     return {
       subCols: subCols,
       mappedSlots: mappedSlots,
       slotOffsets: slotOffsets,
       isEightCol: isEightCol,
       isLegacySevenCol: isLegacySevenCol,
-      isLegacySixCol: isLegacySixCol
+      isLegacySixCol: isLegacySixCol,
+      isHolidayOrSunday: isHolidayOrSunday
     };
   });
 
   if (Array.isArray(data.rows)) {
     data.rows.forEach(row => {
       if (!row || !Array.isArray(row.cells)) return;
-      const isSecurityBulananRow = isBulanan && isSecurityBagian(row.bagian);
+      const isSecurityRow = isSecurityBagian(row.bagian);
+      const isSecurityBulananRow = isBulanan && isSecurityRow;
       const newCells = [];
       let cursor = 0;
 
@@ -887,10 +928,14 @@ function normalizeAttendanceDatasetFormat(data, options) {
         const hasAnyTime = isFilledValue(lpVal) || isFilledValue(cinVal) || isFilledValue(coutVal) || isFilledValue(lsVal);
 
         let lbrVal = '-';
+        let baseOtPoints = 0;
+        let hasBaseOtEntry = false;
         if (normLemburRules.length > 0) {
           const otInfo = calculateDailyOvertime({ LPP: lpVal, LPS: lsVal }, normLemburRules, lemburRounding);
           if (otInfo && otInfo.entries && otInfo.entries.length > 0) {
-            lbrVal = formatNumIndo(otInfo.totalPoints);
+            hasBaseOtEntry = true;
+            baseOtPoints = otInfo.totalPoints || 0;
+            lbrVal = formatNumIndo(baseOtPoints);
           }
         } else if (plan.isEightCol) {
           const rawLbr = getRaw('LBR');
@@ -925,7 +970,29 @@ function normalizeAttendanceDatasetFormat(data, options) {
           hmVal = '-';
         }
 
-        const hmNum = parseNumIndo(hmVal);
+        let hmNum = parseNumIndo(hmVal);
+        const isNonWorkingKet = ketVal === 'A' || ketVal === 'I' || ketVal === 'S' || ketVal === 'C' || ketVal === '1/2';
+        const isSecurityExcludedKet = ketVal === 'A' || ketVal === 'S' || ketVal === 'I' || ketVal === '1/2';
+        const prevLbrNum = plan.isEightCol ? parseNumIndo(getRaw('LBR')) : null;
+
+        if (isSecurityRow) {
+          if (isSecurityExcludedKet) {
+            hmVal = '-';
+            hmNum = null;
+          } else if (hasAnyTime || (hmNum !== null && hmNum > 0)) {
+            hmVal = '1';
+            hmNum = 1;
+          }
+        } else if (plan.isHolidayOrSunday && !isNonWorkingKet) {
+          const hadHolidayPresence = hasAnyTime || (hmNum !== null && hmNum > 0) || (prevLbrNum !== null && prevLbrNum > 0);
+          if (hadHolidayPresence) {
+            hmVal = '-';
+            hmNum = null;
+            const holidayTotal = (hasBaseOtEntry && baseOtPoints > 0) ? ((baseOtPoints * 2) + 12) : 12;
+            lbrVal = formatNumIndo(holidayTotal);
+          }
+        }
+
         const rawTl = getRaw('TL');
         let tlVal = rawTl;
         if (isSecurityBulananRow) {
@@ -1101,18 +1168,68 @@ function renderBulananAll(data) {
   renderLaporanGajiBulananTable();
 }
 
+const BAGIAN_COL_HIDE_STORAGE_PREFIX = 'absen_hide_bagian_col_';
+
+function isBagianColumnHidden(mode) {
+  const key = BAGIAN_COL_HIDE_STORAGE_PREFIX + (mode === 'bulanan' ? 'bulanan' : 'harian');
+  try {
+    return localStorage.getItem(key) === '1';
+  } catch (e) {
+    return false;
+  }
+}
+
+function applyBagianColumnVisibility(mode) {
+  const isBulanan = mode === 'bulanan';
+  const hidden = isBagianColumnHidden(isBulanan ? 'bulanan' : 'harian');
+  const tableEl = document.getElementById(isBulanan ? 'attendanceBulananTable' : 'attendanceTable');
+  const btnEl = document.getElementById(isBulanan ? 'btnToggleBulananBagian' : 'btnToggleHarianBagian');
+
+  if (tableEl) {
+    tableEl.classList.toggle('hide-bagian-col', hidden);
+    const groupTh = tableEl.querySelector('thead th.sticky-group-info');
+    if (groupTh) {
+      groupTh.colSpan = hidden ? 2 : 3;
+    }
+  }
+
+  if (btnEl) {
+    btnEl.classList.toggle('is-hidden-state', hidden);
+    btnEl.innerHTML = hidden
+      ? '&#x1F441; <span class="toggle-col-label">Tampilkan Bagian</span>'
+      : '&#x1F441; <span class="toggle-col-label">Sembunyikan Bagian</span>';
+    btnEl.title = hidden
+      ? 'Tampilkan kembali kolom Bagian pada tabel'
+      : 'Sembunyikan kolom Bagian agar area tanggal lebih luas';
+  }
+}
+
+function toggleBagianColumn(mode) {
+  const normMode = mode === 'bulanan' ? 'bulanan' : 'harian';
+  const nextHidden = !isBagianColumnHidden(normMode);
+  try {
+    localStorage.setItem(BAGIAN_COL_HIDE_STORAGE_PREFIX + normMode, nextHidden ? '1' : '0');
+  } catch (e) { /* abaikan jika storage diblokir */ }
+  applyBagianColumnVisibility(normMode);
+}
+
 function renderBulananTableHead(dayGroups) {
+  const hidden = isBagianColumnHidden('bulanan');
   let row1 = '<tr class="row-group">';
-  row1 += '<th colspan="3" class="sticky-group-info">INFORMASI KARYAWAN</th>';
+  row1 += '<th colspan="' + (hidden ? '2' : '3') + '" class="sticky-group-info">INFORMASI KARYAWAN</th>';
   dayGroups.forEach(group => {
-    row1 += '<th colspan="' + group.subCols.length + '" class="day-divider">' + escapeHtml(group.title) + '</th>';
+    const tip = group.isHoliday
+      ? ('Hari Libur Nasional: ' + (group.holidayName || 'Libur Nasional') + ' (HM diganti LBR 12 Jam; jika lembur: LBR×2+12; Security tetap HM 1)')
+      : (group.isSunday ? 'Hari Minggu (HM diganti LBR 12 Jam; jika lembur: LBR×2+12; Security tetap HM 1)' : '');
+    const titleAttr = tip ? ' title="' + escapeHtml(tip) + '"' : '';
+    row1 += '<th colspan="' + group.subCols.length + '" class="day-divider"' + titleAttr + '>' + escapeHtml(group.title) + '</th>';
   });
   row1 += '</tr>';
 
   let row2 = '<tr class="row-sub">';
   row2 += '<th class="col-no sticky-corner">No</th>';
-  row2 += '<th class="col-nama sticky-corner">Nama Karyawan</th>';
-  row2 += '<th class="col-bagian sticky-corner">Bagian</th>';
+  row2 += '<th class="col-nama sticky-corner"><div class="th-col-flex"><span>Nama Karyawan</span><button type="button" class="th-bagian-toggle th-bagian-show-btn" onclick="toggleBagianColumn(\'bulanan\')" title="Tampilkan kolom Bagian">+ Bagian</button></div></th>';
+  row2 += '<th class="col-bagian sticky-corner"><div class="th-col-flex"><span>Bagian</span><button type="button" class="th-bagian-toggle" onclick="toggleBagianColumn(\'bulanan\')" title="Sembunyikan kolom Bagian">&laquo;</button></div></th>';
 
   dayGroups.forEach(group => {
     group.subCols.forEach((sc, idx) => {
@@ -1123,6 +1240,7 @@ function renderBulananTableHead(dayGroups) {
   row2 += '</tr>';
 
   document.getElementById('tableBulananHead').innerHTML = row1 + row2;
+  applyBagianColumnVisibility('bulanan');
 }
 
 function renderBulananTableBody() {
@@ -1213,17 +1331,22 @@ function renderBulananTableBody() {
 }
 
 function renderTableHead(dayGroups) {
+  const hidden = isBagianColumnHidden('harian');
   let row1 = '<tr class="row-group">';
-  row1 += '<th colspan="3" class="sticky-group-info">INFORMASI KARYAWAN</th>';
+  row1 += '<th colspan="' + (hidden ? '2' : '3') + '" class="sticky-group-info">INFORMASI KARYAWAN</th>';
   dayGroups.forEach(group => {
-    row1 += '<th colspan="' + group.subCols.length + '" class="day-divider">' + escapeHtml(group.title) + '</th>';
+    const tip = group.isHoliday
+      ? ('Hari Libur Nasional: ' + (group.holidayName || 'Libur Nasional') + ' (HM diganti LBR 12 Jam; jika lembur: LBR×2+12; Security tetap HM 1)')
+      : (group.isSunday ? 'Hari Minggu (HM diganti LBR 12 Jam; jika lembur: LBR×2+12; Security tetap HM 1)' : '');
+    const titleAttr = tip ? ' title="' + escapeHtml(tip) + '"' : '';
+    row1 += '<th colspan="' + group.subCols.length + '" class="day-divider"' + titleAttr + '>' + escapeHtml(group.title) + '</th>';
   });
   row1 += '</tr>';
 
   let row2 = '<tr class="row-sub">';
   row2 += '<th class="col-no sticky-corner">No</th>';
-  row2 += '<th class="col-nama sticky-corner">Nama Karyawan</th>';
-  row2 += '<th class="col-bagian sticky-corner">Bagian</th>';
+  row2 += '<th class="col-nama sticky-corner"><div class="th-col-flex"><span>Nama Karyawan</span><button type="button" class="th-bagian-toggle th-bagian-show-btn" onclick="toggleBagianColumn(\'harian\')" title="Tampilkan kolom Bagian">+ Bagian</button></div></th>';
+  row2 += '<th class="col-bagian sticky-corner"><div class="th-col-flex"><span>Bagian</span><button type="button" class="th-bagian-toggle" onclick="toggleBagianColumn(\'harian\')" title="Sembunyikan kolom Bagian">&laquo;</button></div></th>';
 
   dayGroups.forEach(group => {
     group.subCols.forEach((sc, idx) => {
@@ -1234,6 +1357,7 @@ function renderTableHead(dayGroups) {
   row2 += '</tr>';
 
   document.getElementById('tableHead').innerHTML = row1 + row2;
+  applyBagianColumnVisibility('harian');
 }
 
 function renderTableBody() {
@@ -1706,12 +1830,66 @@ function calculateDailyOvertime(dayVals, normRules, roundingRules) {
   };
 }
 
+function applyHolidayOvertimeConversion(baseOtInfo, isHolidayConverted) {
+  const ot = baseOtInfo || { entries: [], rawHours: 0, totalPoints: 0 };
+  if (!isHolidayConverted) return ot;
+  const basePoints = (ot.totalPoints && ot.totalPoints > 0) ? ot.totalPoints : 0;
+  const finalPoints = basePoints > 0 ? ((basePoints * 2) + 12) : 12;
+  const baseEntries = Array.isArray(ot.entries) ? ot.entries.slice() : [];
+  baseEntries.push({
+    isHolidayReplacement: true,
+    basePoints: basePoints,
+    holidayBonus: 12,
+    totalPoints: finalPoints
+  });
+  return {
+    entries: baseEntries,
+    rawHours: ot.rawHours || 0,
+    basePoints: basePoints,
+    holidayBonus: 12,
+    isHolidayConverted: true,
+    totalPoints: finalPoints
+  };
+}
+
+function isDayHolidayConvertedToLbr(group, row, dayVals, holidayMap) {
+  if (!group || !row || !dayVals) return false;
+  if (isSecurityBagian(row.bagian)) return false;
+  const groupYmd = extractYmdFromAttendanceGroup(group);
+  const isHolOrSun = Boolean((group && (group.isSunday || group.isHoliday)) || isDateSundayOrHoliday(groupYmd, holidayMap));
+  if (!isHolOrSun) return false;
+
+  const shRaw = dayVals.SH === '-' ? '' : dayVals.SH;
+  const ketRaw = (!dayVals.KET || dayVals.KET === '-') ? '' : dayVals.KET;
+  const ketUpper = (ketRaw || (!parseNumIndo(shRaw) ? shRaw : '')).toUpperCase();
+  const isNonWorkingKet = ketUpper === 'A' || ketUpper === 'ALPA' || ketUpper === 'ALPHA'
+    || ketUpper === 'I' || ketUpper === 'IZIN'
+    || ketUpper === 'S' || ketUpper === 'SAKIT'
+    || ketUpper === 'C' || ketUpper === 'CUTI'
+    || ketUpper === '1/2';
+  if (isNonWorkingKet) return false;
+
+  const hasAnyTime = isFilledValue(dayVals.LPP) || isFilledValue(dayVals.CIN) || isFilledValue(dayVals.COT) || isFilledValue(dayVals.LPS);
+  const shNum = parseNumIndo(shRaw);
+  const lbrNum = parseNumIndo(dayVals.LBR);
+  return hasAnyTime || (shNum !== null && shNum > 0) || (lbrNum !== null && lbrNum > 0);
+}
+
 function renderOvertimeCalcHtml(otInfo) {
   if (!otInfo || !otInfo.entries || otInfo.entries.length === 0) {
     return '-';
   }
-  const multiSource = otInfo.entries.length > 1;
+  const timeEntries = otInfo.entries.filter(e => !e.isHolidayReplacement);
+  const multiSource = timeEntries.length > 1;
   return otInfo.entries.map(entry => {
+    if (entry.isHolidayReplacement) {
+      if (entry.basePoints > 0) {
+        return '<div class="ot-calc-line"><span class="ot-round-tag">Libur/Minggu</span>('
+          + escapeHtml(formatNumIndo(entry.basePoints)) + ' &times; 2) + 12 = <strong>'
+          + escapeHtml(formatNumIndo(entry.totalPoints)) + ' Jam</strong></div>';
+      }
+      return '<div class="ot-calc-line"><span class="ot-round-tag">Libur/Minggu</span>Pengganti HM = <strong>12 Jam</strong></div>';
+    }
     const prefix = multiSource ? ('<strong>' + escapeHtml(entry.source) + ':</strong> ') : '';
     const ruleNote = entry.roundRule
       ? ('Acuan ' + entry.roundRule.type + ' (' + entry.roundRule.pembulatan + ', nilai +' + formatNumIndo(entry.roundRule.nilai) + '): '
@@ -1791,20 +1969,23 @@ function computeEmployeeAttendanceStats(row, dataset) {
       const hasLps = isFilledValue(dayVals.LPS);
       const hasLembur = hasLps || hasLpp;
       const tlNum = parseNumIndo(dayVals.TL);
-      const otInfo = calculateDailyOvertime(dayVals, normLemburRules, lemburRounding);
+      const isHolidayConv = isDayHolidayConvertedToLbr(group, row, dayVals, dataset && dataset.holidayMap);
+      const baseOtInfo = calculateDailyOvertime(dayVals, normLemburRules, lemburRounding);
+      const otInfo = applyHolidayOvertimeConversion(baseOtInfo, isHolidayConv);
 
       let statusText = 'Libur / -';
       let statusClass = 'pill-lain';
 
-      if (shNum !== null && shNum > 0) {
-        hadirHari++;
+      if (isHolidayConv) {
+        statusText = 'Hadir + Lembur';
+        statusClass = 'pill-lembur';
+      } else if (shNum !== null && shNum > 0) {
+        hadirHari += shNum;
         totalSH += shNum;
         hariKerjaBayar += shNum;
         statusText = hasLembur ? 'Hadir + Lembur' : 'Hadir';
         statusClass = hasLembur ? 'pill-lembur' : 'pill-hadir';
       } else if (hasCheckInOrOut && ketUpper !== 'A' && ketUpper !== 'ALPHA' && ketUpper !== 'ALPA') {
-        hadirHari++;
-        hariKerjaBayar += 1;
         statusText = hasLembur ? 'Hadir + Lembur' : 'Hadir';
         statusClass = hasLembur ? 'pill-lembur' : 'pill-hadir';
       } else if (!ketUpper || ketUpper === '0' || ketUpper === 'OFF') {
@@ -1846,7 +2027,7 @@ function computeEmployeeAttendanceStats(row, dataset) {
         statusClass = 'pill-lain';
       }
 
-      if (hasLembur) {
+      if (hasLembur || isHolidayConv) {
         lemburHari++;
         if (hasLpp) lemburLppCount++;
         if (hasLps) lemburLpsCount++;
@@ -1870,6 +2051,10 @@ function computeEmployeeAttendanceStats(row, dataset) {
       });
     });
   }
+
+  hadirHari = Math.round(hadirHari * 100) / 100;
+  totalSH = Math.round(totalSH * 100) / 100;
+  hariKerjaBayar = Math.round(hariKerjaBayar * 100) / 100;
 
   return {
     found: !!row,
@@ -2165,11 +2350,11 @@ function buildModalInlineEditorRowHtml(colSpanCount) {
       + '    </div>'
       + '    <div class="emp-inline-field">'
       + '      <label for="empInlineCin"><span>C-IN (Masuk)</span><button type="button" class="emp-inline-clear-btn" title="Kosongkan C-IN" onclick="clearModalInlineTimeField(\'empInlineCin\')">&times;</button></label>'
-      + '      <input id="empInlineCin" type="time" step="1" value="' + escapeHtml(st.form.cin || '') + '" />'
+      + '      <input id="empInlineCin" type="time" step="1" value="' + escapeHtml(st.form.cin || '') + '" oninput="updateModalInlineOvertimePreview()" onchange="updateModalInlineOvertimePreview()" />'
       + '    </div>'
       + '    <div class="emp-inline-field">'
       + '      <label for="empInlineCout"><span>C-OUT (Pulang)</span><button type="button" class="emp-inline-clear-btn" title="Kosongkan C-OUT" onclick="clearModalInlineTimeField(\'empInlineCout\')">&times;</button></label>'
-      + '      <input id="empInlineCout" type="time" step="1" value="' + escapeHtml(st.form.cout || '') + '" />'
+      + '      <input id="empInlineCout" type="time" step="1" value="' + escapeHtml(st.form.cout || '') + '" oninput="updateModalInlineOvertimePreview()" onchange="updateModalInlineOvertimePreview()" />'
       + '    </div>'
       + '    <div class="emp-inline-field">'
       + '      <label for="empInlineLs"><span>LS (Lembur Sore)</span><button type="button" class="emp-inline-clear-btn" title="Kosongkan LS" onclick="clearModalInlineTimeField(\'empInlineLs\')">&times;</button></label>'
@@ -2177,7 +2362,7 @@ function buildModalInlineEditorRowHtml(colSpanCount) {
       + '    </div>'
       + '    <div class="emp-inline-field">'
       + '      <label for="empInlineStatus"><span>Status / HM &amp; KET</span></label>'
-      + '      <input id="empInlineStatus" type="text" list="eaStatusHadirList" placeholder="1, 1,5, Izin, Sakit, Alpha" value="' + escapeHtml(st.form.statusKehadiran || '') + '" />'
+      + '      <input id="empInlineStatus" type="text" list="eaStatusHadirList" placeholder="1, 1,5, Izin, Sakit, Alpha" value="' + escapeHtml(st.form.statusKehadiran || '') + '" oninput="updateModalInlineOvertimePreview()" onchange="updateModalInlineOvertimePreview()" />'
       + '    </div>'
       + '    <div class="emp-inline-field">'
       + '      <label for="empInlineTl"><span>TL (Menit)</span></label>'
@@ -2230,11 +2415,29 @@ function updateModalInlineOvertimePreview() {
   const normRules = normalizeLemburRules(ds && ds.lemburRules);
   const rounding = Array.isArray(ds && ds.lemburRounding) ? ds.lemburRounding : [];
   const lpEl = document.getElementById('empInlineLp');
+  const cinEl = document.getElementById('empInlineCin');
+  const coutEl = document.getElementById('empInlineCout');
   const lsEl = document.getElementById('empInlineLs');
+  const stEl = document.getElementById('empInlineStatus');
   const lpVal = lpEl ? formatTimeCellDisplay(lpEl.value) : '-';
+  const cinVal = cinEl ? formatTimeCellDisplay(cinEl.value) : '-';
+  const coutVal = coutEl ? formatTimeCellDisplay(coutEl.value) : '-';
   const lsVal = lsEl ? formatTimeCellDisplay(lsEl.value) : '-';
+  const hk = parseStatusKehadiranToHmKetLocal(stEl ? stEl.value : '');
 
-  const otInfo = calculateDailyOvertime({ LPP: lpVal, LPS: lsVal }, normRules, rounding);
+  const baseOtInfo = calculateDailyOvertime({ LPP: lpVal, LPS: lsVal }, normRules, rounding);
+  let isHolidayConv = false;
+  if (activeModalInlineEdit && ds && activeModalEmpIdx !== null && ds.rows[activeModalEmpIdx]) {
+    const row = ds.rows[activeModalEmpIdx];
+    const group = ds.dayGroups && ds.dayGroups[activeModalInlineEdit.groupIdx];
+    isHolidayConv = isDayHolidayConvertedToLbr(
+      group || { ymd: activeModalInlineEdit.tanggalYmd, title: activeModalInlineEdit.tanggalTitle },
+      row,
+      { LPP: lpVal, CIN: cinVal, COT: coutVal, LPS: lsVal, SH: hk.hm, KET: hk.ket, LBR: '-' },
+      ds.holidayMap
+    );
+  }
+  const otInfo = applyHolidayOvertimeConversion(baseOtInfo, isHolidayConv);
   const hasEntry = otInfo && otInfo.entries && otInfo.entries.length > 0;
   calcEl.innerHTML = hasEntry ? renderOvertimeCalcHtml(otInfo) : 'Tidak ada lembur';
   ptsEl.textContent = hasEntry ? (formatNumIndo(otInfo.totalPoints) + ' Jam') : '-';
@@ -2244,9 +2447,7 @@ function clearModalInlineTimeField(inputId) {
   const el = document.getElementById(inputId);
   if (!el) return;
   el.value = '';
-  if (inputId === 'empInlineLp' || inputId === 'empInlineLs') {
-    updateModalInlineOvertimePreview();
-  }
+  updateModalInlineOvertimePreview();
 }
 
 function cancelModalInlineEdit() {
@@ -2882,7 +3083,7 @@ function renderEmployeeModal(origIdx, sourceKey) {
   if (actionTh) actionTh.style.display = allowEdit ? '' : 'none';
   const editHintEl = document.getElementById('modalEditHint');
   if (editHintEl) {
-    editHintEl.style.display = allowEdit ? 'inline-flex' : 'none';
+    editHintEl.style.display = allowEdit ? 'inline-block' : 'none';
     editHintEl.innerHTML = src === 'bulanan'
       ? 'Klik <strong>Edit</strong> pada baris tanggal untuk mengubah data absen (tersimpan ke <strong>DtAbsen</strong> &amp; otomatis sinkron ke <strong>Laporan Gaji Bulanan</strong>).'
       : 'Klik <strong>Edit</strong> pada baris tanggal untuk mengubah data absen langsung ke <strong>DtAbsen</strong>.';
@@ -2912,7 +3113,7 @@ function renderEmployeeModal(origIdx, sourceKey) {
     : '0 Hari (LPS / LPP)';
 
   const cards = [
-    { cls: 'hadir', label: 'Hadir', val: hadirHari + ' Hari', sub: 'Total SH: ' + formatNumIndo(totalSH) },
+    { cls: 'hadir', label: 'Hadir', val: formatNumIndo(hadirHari) + ' Hari', sub: 'Total HM: ' + formatNumIndo(totalSH) },
     { cls: 'lembur', label: 'Lembur', val: formatNumIndo(totalLemburJam) + ' Jam', sub: lemburSubText },
     { cls: 'izin', label: 'Izin (I)', val: izinHari + ' Hari', sub: cutiHari > 0 ? ('Cuti: ' + cutiHari + ' Hari') : 'Tidak masuk izin' },
     { cls: 'sakit', label: 'Sakit (S)', val: sakitHari + ' Hari', sub: 'Keterangan sakit' },
@@ -2973,7 +3174,7 @@ function renderEmployeeModal(origIdx, sourceKey) {
   document.getElementById('modalDailyFoot').innerHTML =
     '<tr>'
     + '<td>TOTAL REKAPITULASI</td>'
-    + '<td>' + escapeHtml(hadirHari + ' Hari Hadir') + '</td>'
+    + '<td>' + escapeHtml(formatNumIndo(hadirHari) + ' Hari Hadir') + '</td>'
     + '<td>' + (lemburLppCount > 0 ? escapeHtml(lemburLppCount + 'x') : '-') + '</td>'
     + '<td>-</td>'
     + '<td>-</td>'
@@ -10526,6 +10727,11 @@ function onInputAbsenMonthYearChange() {
   onInputAbsenDateChange();
 }
 
+function isInputAbsenDateHolidayOrSunday(dt) {
+  // HM 1,5 pada Hari Minggu / Libur Nasional telah digantikan ke kolom LBR (12 jam), sehingga default status input tetap '1'
+  return false;
+}
+
 function onInputAbsenDateChange() {
   updateInputAbsenDayBadge();
   refreshPreviewAbsenId();
@@ -10537,7 +10743,7 @@ function onInputAbsenDateChange() {
   const stInput = document.getElementById('iaStatusKehadiran');
   const dt = getSelectedInputAbsenDateObj();
   if (stInput && dt && (stInput.value === '1' || stInput.value === '1,5')) {
-    stInput.value = dt.getDay() === 0 ? '1,5' : '1';
+    stInput.value = isInputAbsenDateHolidayOrSunday(dt) ? '1,5' : '1';
   }
 }
 
@@ -10572,7 +10778,7 @@ function onInputAbsenCheckInChange() {
   }
   if (stInput && !stInput.value.trim()) {
     const dt = getSelectedInputAbsenDateObj();
-    stInput.value = (dt && dt.getDay() === 0) ? '1,5' : '1';
+    stInput.value = isInputAbsenDateHolidayOrSunday(dt) ? '1,5' : '1';
   }
 }
 
@@ -10584,7 +10790,7 @@ function applyInputAbsenPreset(preset) {
   const stEl = document.getElementById('iaStatusKehadiran');
   const tlEl = document.getElementById('iaStatusTerlambat');
   const dt = getSelectedInputAbsenDateObj();
-  const defaultSh = (dt && dt.getDay() === 0) ? '1,5' : '1';
+  const defaultSh = isInputAbsenDateHolidayOrSunday(dt) ? '1,5' : '1';
 
   if (preset === 'hadir_normal') {
     cinEl.value = '08:00:00';
@@ -10630,7 +10836,7 @@ function openInputAbsenForEmployee(idx) {
   document.getElementById('iaCheckIn').value = '';
   document.getElementById('iaCheckOut').value = '';
   document.getElementById('iaLps').value = '';
-  document.getElementById('iaStatusKehadiran').value = (dt && dt.getDay() === 0) ? '1,5' : '1';
+  document.getElementById('iaStatusKehadiran').value = isInputAbsenDateHolidayOrSunday(dt) ? '1,5' : '1';
   document.getElementById('iaStatusTerlambat').value = '0';
 
   document.getElementById('iaDuplicateWrap').style.display = 'none';
