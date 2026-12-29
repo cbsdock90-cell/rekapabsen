@@ -1,5 +1,5 @@
 // Web App URL Google Apps Script (API JSON)
-const API_URL = 'https://script.google.com/macros/s/AKfycbxe-WiM7rTaddROEtD4OQM8GQCGDCmdxzuGMsjO9E8UmR_vMTxuQHkMmV55V3rFZo_9/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbwuWpdPgig1pRPZ9BRy8UG8dOHqcdMCIW8dPf8wGKhIZiR4GSFbvxX9NA7cbU_dLkyM/exec';
 
 let currentData = null;
 let bulananData = null;
@@ -1768,7 +1768,7 @@ function computeEmployeeAttendanceStats(row, dataset) {
 
   if (row && dataset && Array.isArray(dataset.dayGroups)) {
     let cellCursor = 0;
-    dataset.dayGroups.forEach(group => {
+    dataset.dayGroups.forEach((group, groupIdx) => {
       const hasDailySubCols = group.subCols.some(sc => {
         const lbl = String(sc.label || '').trim().toUpperCase();
         return lbl === 'CIN' || lbl === 'C-IN' || lbl === 'COT' || lbl === 'C-OUT' || lbl === 'LPS' || lbl === 'LPP' || lbl === 'JLP' || lbl === 'JLS' || lbl === 'LP' || lbl === 'LS' || lbl === 'HM' || lbl === 'KET' || lbl === 'SH';
@@ -1861,6 +1861,7 @@ function computeEmployeeAttendanceStats(row, dataset) {
       }
 
       dailyDetails.push({
+        groupIdx: groupIdx,
         tanggal: group.title,
         statusText: statusText,
         statusClass: statusClass,
@@ -2045,6 +2046,810 @@ function buildKoreksiAttendanceInputCardsHtml(prefix, stats, attVals) {
     + '    </div>';
 }
 
+let activeModalInlineEdit = null;
+let activeModalSavedFlashGroupIdx = null;
+let activeModalInlineReqSeq = 0;
+let activeModalLastDailyDetails = [];
+
+function canEditAttendanceFromModal() {
+  return !currentUser || hasMenuAccess('edit-absen');
+}
+
+function parseModalDayTitleToYmd(title) {
+  const m = String(title || '').match(/(\d{2})-(\d{2})-(\d{4})/);
+  return m ? (m[3] + '-' + m[2] + '-' + m[1]) : '';
+}
+
+function resolveModalEmployeeInfo(row, src) {
+  const rowNik = String((row && row.nik) || activeModalEmpNik || '').trim();
+  const rowNama = String((row && row.nama) || '').trim();
+  const rowBagian = String((row && row.bagian) || '').trim();
+  let matchedKaryawan = null;
+
+  if (karyawanData && Array.isArray(karyawanData.rows)) {
+    const nikLow = rowNik.toLowerCase();
+    const namaNorm = rowNama.toLowerCase().replace(/\s+/g, ' ');
+    matchedKaryawan = karyawanData.rows.find(function (k) {
+      if (!k) return false;
+      const kNik = String(k.nik || '').trim().toLowerCase();
+      const kNama = String(k.nama || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      return (nikLow && kNik === nikLow) || (namaNorm && kNama === namaNorm);
+    }) || null;
+  }
+
+  return {
+    nik: rowNik || (matchedKaryawan ? String(matchedKaryawan.nik || '').trim() : ''),
+    noKtp: matchedKaryawan ? String(matchedKaryawan.noKtp || '').trim() : '',
+    nama: rowNama || (matchedKaryawan ? String(matchedKaryawan.nama || '').trim() : ''),
+    bagian: rowBagian || (matchedKaryawan ? String(matchedKaryawan.bagian || '').trim() : ''),
+    status: (matchedKaryawan && matchedKaryawan.status)
+      ? String(matchedKaryawan.status).trim()
+      : (src === 'bulanan' ? 'BULANAN' : 'HARIAN')
+  };
+}
+
+function setModalInlineSaveBanner(type, text) {
+  const el = document.getElementById('modalInlineSaveStatus');
+  if (!el) return;
+  if (!text) {
+    el.className = 'ea-msg';
+    el.textContent = '';
+    return;
+  }
+  el.className = 'ea-msg show ' + type;
+  el.textContent = text;
+}
+
+function setModalFooterSyncInfo(text) {
+  const el = document.getElementById('modalFooterSyncInfo');
+  if (!el) return;
+  el.textContent = text || '';
+}
+
+function setModalInlineEditorMsg(type, text) {
+  const el = document.getElementById('empInlineFormMsg');
+  if (!el) return;
+  if (!text) {
+    el.className = 'ea-msg';
+    el.textContent = '';
+    return;
+  }
+  el.className = 'ea-msg show ' + type;
+  el.textContent = text;
+}
+
+function buildModalInlineEditorRowHtml(colSpanCount) {
+  const st = activeModalInlineEdit;
+  if (!st) return '';
+
+  const isBulanan = activeModalSource === 'bulanan';
+  const modeLabel = st.mode === 'edit' ? 'Edit Data DtAbsen' : 'Tambah Data Baru ke DtAbsen';
+  const modeCls = st.mode === 'edit' ? 'edit' : 'create';
+  const activeRec = (st.mode === 'edit' && Array.isArray(st.records) && st.records[st.selectedRecordIdx])
+    ? st.records[st.selectedRecordIdx]
+    : null;
+
+  let bodyHtml = '';
+  if (st.loading) {
+    bodyHtml = '<div class="ea-msg show info" style="margin:0;">Memuat data absen tanggal <strong>'
+      + escapeHtml(st.tanggalYmd || st.tanggalTitle) + '</strong> dari sheet DtAbsen...</div>';
+  } else {
+    let multiSelectHtml = '';
+    if (st.mode === 'edit' && Array.isArray(st.records) && st.records.length > 1) {
+      multiSelectHtml = '<div class="emp-inline-field" style="margin-bottom:10px; max-width:420px;">'
+        + '<label for="empInlineRecordSelect">Pilih ID Absen (ditemukan ' + st.records.length + ' baris pada tanggal ini)</label>'
+        + '<select id="empInlineRecordSelect" onchange="onModalInlineSelectRecord()">'
+        + st.records.map(function (rec, i) {
+          const sel = i === st.selectedRecordIdx ? ' selected' : '';
+          return '<option value="' + i + '"' + sel + '>'
+            + escapeHtml((rec.id || '-') + ' (Baris ' + rec.rowNumber + ' \u2022 CIN: ' + (rec.checkIn || '-') + ' \u2022 COT: ' + (rec.checkOut || '-') + ')')
+            + '</option>';
+        }).join('')
+        + '</select></div>';
+    }
+
+    const syncCheckHtml = isBulanan
+      ? '<label class="emp-inline-sync-check">'
+      + '<input type="checkbox" id="empInlineSyncLaporan"' + (st.syncLaporanBulanan !== false ? ' checked' : '') + ' />'
+      + '<span>Simpan &amp; sinkronkan juga ke Laporan Gaji Bulanan</span>'
+      + '</label>'
+      : '<span style="font-size:11.5px; color:#64748b;">Perubahan langsung tersimpan ke sheet <strong>DtAbsen</strong> &amp; memperbarui rekap absen harian.</span>';
+
+    bodyHtml = ''
+      + multiSelectHtml
+      + '<form id="empInlineEditForm" onsubmit="saveModalInlineEdit(event)">'
+      + '  <div class="emp-inline-grid">'
+      + '    <div class="emp-inline-field">'
+      + '      <label for="empInlineLp"><span>LP (Lembur Pagi)</span><button type="button" class="emp-inline-clear-btn" title="Kosongkan LP" onclick="clearModalInlineTimeField(\'empInlineLp\')">&times;</button></label>'
+      + '      <input id="empInlineLp" type="time" step="1" value="' + escapeHtml(st.form.lp || '') + '" oninput="updateModalInlineOvertimePreview()" onchange="updateModalInlineOvertimePreview()" />'
+      + '    </div>'
+      + '    <div class="emp-inline-field">'
+      + '      <label for="empInlineCin"><span>C-IN (Masuk)</span><button type="button" class="emp-inline-clear-btn" title="Kosongkan C-IN" onclick="clearModalInlineTimeField(\'empInlineCin\')">&times;</button></label>'
+      + '      <input id="empInlineCin" type="time" step="1" value="' + escapeHtml(st.form.cin || '') + '" />'
+      + '    </div>'
+      + '    <div class="emp-inline-field">'
+      + '      <label for="empInlineCout"><span>C-OUT (Pulang)</span><button type="button" class="emp-inline-clear-btn" title="Kosongkan C-OUT" onclick="clearModalInlineTimeField(\'empInlineCout\')">&times;</button></label>'
+      + '      <input id="empInlineCout" type="time" step="1" value="' + escapeHtml(st.form.cout || '') + '" />'
+      + '    </div>'
+      + '    <div class="emp-inline-field">'
+      + '      <label for="empInlineLs"><span>LS (Lembur Sore)</span><button type="button" class="emp-inline-clear-btn" title="Kosongkan LS" onclick="clearModalInlineTimeField(\'empInlineLs\')">&times;</button></label>'
+      + '      <input id="empInlineLs" type="time" step="1" value="' + escapeHtml(st.form.ls || '') + '" oninput="updateModalInlineOvertimePreview()" onchange="updateModalInlineOvertimePreview()" />'
+      + '    </div>'
+      + '    <div class="emp-inline-field">'
+      + '      <label for="empInlineStatus"><span>Status / HM &amp; KET</span></label>'
+      + '      <input id="empInlineStatus" type="text" list="eaStatusHadirList" placeholder="1, 1,5, Izin, Sakit, Alpha" value="' + escapeHtml(st.form.statusKehadiran || '') + '" />'
+      + '    </div>'
+      + '    <div class="emp-inline-field">'
+      + '      <label for="empInlineTl"><span>TL (Menit)</span></label>'
+      + '      <input id="empInlineTl" type="number" step="1" min="0" placeholder="0" value="' + escapeHtml(st.form.tl !== undefined ? String(st.form.tl) : '') + '" />'
+      + '    </div>'
+      + '  </div>'
+      + '  <div class="emp-inline-ot-preview">'
+      + '    <div><strong>Pratinjau Lembur:</strong> <span id="empInlineOtCalcPreview">-</span></div>'
+      + '    <div>Jam Lembur: <span id="empInlineOtPointsPreview" class="ot-total-badge">-</span></div>'
+      + '  </div>'
+      + '  <div id="empInlineFormMsg" class="ea-msg' + (st.error ? ' show error' : '') + '" style="margin-bottom:8px;">' + escapeHtml(st.error || '') + '</div>'
+      + '  <div class="emp-inline-footer">'
+      + '    ' + syncCheckHtml
+      + '    <div class="emp-inline-actions">'
+      + '      <button type="button" class="btn" onclick="cancelModalInlineEdit()"' + (st.saving ? ' disabled' : '') + '>Batal</button>'
+      + '      <button type="submit" id="empInlineSaveBtn" class="btn btn-primary"' + (st.saving ? ' disabled' : '') + '>'
+      + (st.saving ? 'Menyimpan...' : (st.mode === 'edit' ? 'Simpan Perubahan' : 'Tambah &amp; Simpan'))
+      + '      </button>'
+      + '    </div>'
+      + '  </div>'
+      + '</form>';
+  }
+
+  const refInfo = activeRec
+    ? ('ID: <strong>' + escapeHtml(activeRec.id || '-') + '</strong> \u2022 Baris ' + escapeHtml(String(activeRec.rowNumber || '-')))
+    : (st.loading ? 'Memeriksa DtAbsen...' : 'Baris baru akan dibuat di DtAbsen');
+
+  return '<tr class="emp-inline-edit-row">'
+    + '<td colspan="' + colSpanCount + '">'
+    + '  <div class="emp-inline-editor">'
+    + '    <div class="emp-inline-editor-head">'
+    + '      <div class="emp-inline-editor-title">'
+    + '        <span>&#x270E; ' + escapeHtml(st.tanggalTitle) + ' (' + escapeHtml(st.tanggalYmd) + ')</span>'
+    + '        <span class="emp-inline-mode-badge ' + modeCls + '">' + escapeHtml(modeLabel) + '</span>'
+    + '      </div>'
+    + '      <div style="font-size:11.5px; color:#475569;">' + refInfo + '</div>'
+    + '    </div>'
+    + '    ' + bodyHtml
+    + '  </div>'
+    + '</td>'
+    + '</tr>';
+}
+
+function updateModalInlineOvertimePreview() {
+  const calcEl = document.getElementById('empInlineOtCalcPreview');
+  const ptsEl = document.getElementById('empInlineOtPointsPreview');
+  if (!calcEl || !ptsEl) return;
+
+  const ds = activeModalSource === 'bulanan' ? bulananData : currentData;
+  const normRules = normalizeLemburRules(ds && ds.lemburRules);
+  const rounding = Array.isArray(ds && ds.lemburRounding) ? ds.lemburRounding : [];
+  const lpEl = document.getElementById('empInlineLp');
+  const lsEl = document.getElementById('empInlineLs');
+  const lpVal = lpEl ? formatTimeCellDisplay(lpEl.value) : '-';
+  const lsVal = lsEl ? formatTimeCellDisplay(lsEl.value) : '-';
+
+  const otInfo = calculateDailyOvertime({ LPP: lpVal, LPS: lsVal }, normRules, rounding);
+  const hasEntry = otInfo && otInfo.entries && otInfo.entries.length > 0;
+  calcEl.innerHTML = hasEntry ? renderOvertimeCalcHtml(otInfo) : 'Tidak ada lembur';
+  ptsEl.textContent = hasEntry ? (formatNumIndo(otInfo.totalPoints) + ' Jam') : '-';
+}
+
+function clearModalInlineTimeField(inputId) {
+  const el = document.getElementById(inputId);
+  if (!el) return;
+  el.value = '';
+  if (inputId === 'empInlineLp' || inputId === 'empInlineLs') {
+    updateModalInlineOvertimePreview();
+  }
+}
+
+function cancelModalInlineEdit() {
+  activeModalInlineEdit = null;
+  activeModalInlineReqSeq++;
+  if (activeModalEmpIdx !== null) {
+    renderEmployeeModal(activeModalEmpIdx, activeModalSource);
+  }
+}
+
+function openModalInlineEdit(detailIdx) {
+  if (!canEditAttendanceFromModal()) return;
+  const src = activeModalSource || 'harian';
+  const dataset = src === 'bulanan' ? bulananData : currentData;
+  if (!dataset || activeModalEmpIdx === null || !dataset.rows[activeModalEmpIdx]) return;
+
+  const detail = activeModalLastDailyDetails[detailIdx];
+  if (!detail) return;
+
+  // Toggle tutup jika tombol Edit pada baris yang sama diklik ulang
+  if (activeModalInlineEdit && activeModalInlineEdit.detailIdx === detailIdx && !activeModalInlineEdit.saving) {
+    cancelModalInlineEdit();
+    return;
+  }
+
+  const row = dataset.rows[activeModalEmpIdx];
+  const empInfo = resolveModalEmployeeInfo(row, src);
+  const tanggalYmd = parseModalDayTitleToYmd(detail.tanggal);
+  if (!empInfo.nik || !tanggalYmd) {
+    setModalInlineSaveBanner('error', 'NIK karyawan atau format tanggal tidak valid untuk mengedit data DtAbsen.');
+    return;
+  }
+
+  setModalInlineSaveBanner('', '');
+  activeModalInlineEdit = {
+    detailIdx: detailIdx,
+    groupIdx: detail.groupIdx,
+    tanggalTitle: detail.tanggal,
+    tanggalYmd: tanggalYmd,
+    loading: true,
+    saving: false,
+    mode: 'edit',
+    records: [],
+    selectedRecordIdx: 0,
+    syncLaporanBulanan: src === 'bulanan',
+    error: '',
+    form: { lp: '', cin: '', cout: '', ls: '', statusKehadiran: '', tl: '' }
+  };
+
+  renderEmployeeModal(activeModalEmpIdx, src);
+
+  const reqToken = ++activeModalInlineReqSeq;
+  const onFetched = function (res) {
+    if (reqToken !== activeModalInlineReqSeq || !activeModalInlineEdit) return;
+    activeModalInlineEdit.loading = false;
+
+    if (!res || res.error) {
+      activeModalInlineEdit.mode = 'create';
+      activeModalInlineEdit.error = (res && res.error) || 'Gagal mengambil data dari DtAbsen.';
+      renderEmployeeModal(activeModalEmpIdx, src);
+      return;
+    }
+
+    const records = Array.isArray(res.records) ? res.records : [];
+    if (records.length > 0) {
+      const rec = records[0];
+      activeModalInlineEdit.mode = 'edit';
+      activeModalInlineEdit.records = records;
+      activeModalInlineEdit.selectedRecordIdx = 0;
+      activeModalInlineEdit.form = {
+        lp: rec.lemburPagi || '',
+        cin: rec.checkIn || '',
+        cout: rec.checkOut || '',
+        ls: rec.lemburSore || '',
+        statusKehadiran: rec.statusKehadiran || '',
+        tl: rec.statusTerlambat !== '' ? rec.statusTerlambat : ''
+      };
+    } else {
+      activeModalInlineEdit.mode = 'create';
+      activeModalInlineEdit.records = [];
+      activeModalInlineEdit.selectedRecordIdx = 0;
+      activeModalInlineEdit.form = {
+        lp: '',
+        cin: '',
+        cout: '',
+        ls: '',
+        statusKehadiran: '1',
+        tl: '0'
+      };
+    }
+
+    renderEmployeeModal(activeModalEmpIdx, src);
+    updateModalInlineOvertimePreview();
+    const cinEl = document.getElementById('empInlineCin');
+    if (cinEl) cinEl.focus();
+  };
+
+  const onFetchErr = function (err) {
+    if (reqToken !== activeModalInlineReqSeq || !activeModalInlineEdit) return;
+    activeModalInlineEdit.loading = false;
+    activeModalInlineEdit.error = 'Gagal memuat data DtAbsen: ' + (err && err.message ? err.message : err);
+    renderEmployeeModal(activeModalEmpIdx, src);
+  };
+
+  if (typeof google !== 'undefined' && google.script && google.script.run) {
+    google.script.run
+      .withSuccessHandler(onFetched)
+      .withFailureHandler(onFetchErr)
+      .getAbsenByNikDate(empInfo.nik, tanggalYmd);
+    return;
+  }
+
+  const paramsObj = { api: 'absenDetail', nik: empInfo.nik, tanggal: tanggalYmd, _t: String(Date.now()) };
+  const params = new URLSearchParams(paramsObj);
+  const separator = API_URL.indexOf('?') === -1 ? '?' : '&';
+  fetch(API_URL + separator + params.toString(), { method: 'GET', redirect: 'follow' })
+    .then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    })
+    .catch(function () {
+      return fetchJsonp(API_URL, paramsObj);
+    })
+    .then(onFetched)
+    .catch(onFetchErr);
+}
+
+function onModalInlineSelectRecord() {
+  if (!activeModalInlineEdit) return;
+  const sel = document.getElementById('empInlineRecordSelect');
+  const idx = sel ? parseInt(sel.value, 10) : 0;
+  if (isNaN(idx) || !activeModalInlineEdit.records[idx]) return;
+  const rec = activeModalInlineEdit.records[idx];
+  activeModalInlineEdit.selectedRecordIdx = idx;
+  activeModalInlineEdit.form = {
+    lp: rec.lemburPagi || '',
+    cin: rec.checkIn || '',
+    cout: rec.checkOut || '',
+    ls: rec.lemburSore || '',
+    statusKehadiran: rec.statusKehadiran || '',
+    tl: rec.statusTerlambat !== '' ? rec.statusTerlambat : ''
+  };
+  renderEmployeeModal(activeModalEmpIdx, activeModalSource);
+  updateModalInlineOvertimePreview();
+}
+
+function parseStatusKehadiranToHmKetLocal(rawStatus) {
+  const s = String(rawStatus != null ? rawStatus : '').trim();
+  if (!s || s === '-') return { hm: '-', ket: '-' };
+  if (/^-?\d+(?:[.,]\d+)?$/.test(s)) {
+    const num = parseFloat(s.replace(',', '.'));
+    return { hm: !isNaN(num) ? formatNumIndo(num) : s, ket: '-' };
+  }
+  const ketCode = parseAttendanceKetCode(s);
+  if (ketCode === 'A') return { hm: '-', ket: 'A' };
+  return { hm: '1', ket: ketCode };
+}
+
+function applySavedAbsenRecordsToDatasetRow(dataset, origIdx, groupIdx, recordsList, isBulanan) {
+  if (!dataset || !Array.isArray(dataset.dayGroups) || !Array.isArray(dataset.rows)) return;
+  const row = dataset.rows[origIdx];
+  const group = dataset.dayGroups[groupIdx];
+  if (!row || !Array.isArray(row.cells) || !group || !Array.isArray(group.subCols)) return;
+
+  let startCursor = 0;
+  for (let i = 0; i < groupIdx; i++) {
+    startCursor += (dataset.dayGroups[i] && Array.isArray(dataset.dayGroups[i].subCols))
+      ? dataset.dayGroups[i].subCols.length
+      : 0;
+  }
+
+  const merged = { LP: '-', 'C-IN': '-', 'C-OUT': '-', LS: '-', HM: '-', KET: '-', TL: '-' };
+  (Array.isArray(recordsList) ? recordsList : []).forEach(function (rec) {
+    if (!rec) return;
+    const lp = formatTimeCellDisplay(rec.lemburPagi);
+    const cin = formatTimeCellDisplay(rec.checkIn);
+    const cout = formatTimeCellDisplay(rec.checkOut);
+    const ls = formatTimeCellDisplay(rec.lemburSore);
+    const hk = parseStatusKehadiranToHmKetLocal(rec.statusKehadiran);
+    const tlRaw = String(rec.statusTerlambat != null ? rec.statusTerlambat : '').trim();
+    const tl = tlRaw !== '' ? tlRaw : '-';
+
+    if (lp !== '-') merged.LP = lp;
+    if (cin !== '-') merged['C-IN'] = cin;
+    if (cout !== '-') merged['C-OUT'] = cout;
+    if (ls !== '-') merged.LS = ls;
+    if (hk.ket !== '-') merged.KET = hk.ket;
+    if (hk.hm !== '-') merged.HM = hk.hm;
+    if (merged.KET === 'A') merged.HM = '-';
+    if (tl !== '-') merged.TL = tl;
+  });
+
+  group.subCols.forEach(function (sc, subIdx) {
+    const slot = mapCanonicalAttendanceSubCol(sc && sc.label, true);
+    const cellIdx = startCursor + subIdx;
+    if (cellIdx >= row.cells.length) return;
+    if (slot === 'LP') row.cells[cellIdx] = { v: merged.LP, bg: '', fg: '' };
+    else if (slot === 'C-IN') row.cells[cellIdx] = { v: merged['C-IN'], bg: '', fg: '' };
+    else if (slot === 'C-OUT') row.cells[cellIdx] = { v: merged['C-OUT'], bg: '', fg: '' };
+    else if (slot === 'LS') row.cells[cellIdx] = { v: merged.LS, bg: '', fg: '' };
+    else if (slot === 'HM') row.cells[cellIdx] = { v: merged.HM, bg: '', fg: '' };
+    else if (slot === 'KET') row.cells[cellIdx] = buildKetCellObject(merged.KET);
+    else if (slot === 'TL') row.cells[cellIdx] = { v: merged.TL, bg: '', fg: '' };
+  });
+
+  normalizeAttendanceDatasetFormat(dataset, { isBulanan: Boolean(isBulanan) });
+}
+
+function ensureBulananPayrollDepsLoaded(onReady) {
+  const needKaryawan = !karyawanData || !Array.isArray(karyawanData.rows);
+  const needMaster = !gajiBulananMasterData;
+  const needKoreksi = !koreksiGajiBulananLoaded;
+
+  if (!needKaryawan && !needMaster && !needKoreksi) {
+    if (typeof onReady === 'function') onReady();
+    return;
+  }
+
+  let remaining = (needMaster ? 1 : 0) + (needKoreksi ? 1 : 0);
+  if (needKaryawan) {
+    loadKaryawanData(false);
+  }
+  if (remaining === 0) {
+    if (typeof onReady === 'function') onReady();
+    return;
+  }
+
+  const doneOne = function () {
+    remaining--;
+    if (remaining <= 0 && typeof onReady === 'function') {
+      onReady();
+    }
+  };
+
+  if (needMaster) loadGajiBulananMaster(false, doneOne);
+  if (needKoreksi) loadKoreksiGajiBulanan(false, doneOne);
+}
+
+function syncModalEmployeeToLaporanGajiBulanan(row, empInfo, tanggalTitle, onDone) {
+  if (!bulananData || !row) {
+    if (typeof onDone === 'function') onDone({ synced: false, note: '' });
+    return;
+  }
+
+  if (isCustomBulananDateRangeActive()) {
+    renderLaporanGajiBulananTable();
+    if (typeof onDone === 'function') {
+      onDone({
+        synced: false,
+        note: 'Data absen ' + tanggalTitle + ' tersimpan ke DtAbsen & Laporan Gaji Bulanan diperbarui sesuai rentang tanggal aktif.'
+      });
+    }
+    return;
+  }
+
+  ensureBulananPayrollDepsLoaded(function () {
+    const period = getActiveBulananPeriodInfo();
+    const empRef = {
+      nik: empInfo.nik,
+      noKtp: empInfo.noKtp,
+      nama: empInfo.nama
+    };
+    const sal = findGajiBulananMasterForEmployee(empRef);
+    if (!sal || !empRef.nik || !period.bulan || !period.tahun) {
+      renderLaporanGajiBulananTable();
+      if (typeof onDone === 'function') {
+        onDone({
+          synced: false,
+          note: 'Data absen ' + tanggalTitle + ' tersimpan ke DtAbsen & tampilan Laporan Gaji Bulanan diperbarui.'
+        });
+      }
+      return;
+    }
+
+    const stats = computeEmployeeAttendanceStats(row, bulananData);
+    const bagian = String(empInfo.bagian || sal.bagian || row.bagian || '').trim();
+    const isSecurity = isSecurityBagian(bagian);
+
+    const jamLemburNew = Math.round((Number(stats.totalLemburJam) || 0) * 100) / 100;
+    const hariMealNew = isSecurity ? 0 : (Number(stats.hadirHari) || 0);
+    const izinNew = Number(stats.izinHari) || 0;
+    const sakitNew = Number(stats.sakitHari) || 0;
+    const alpaNew = Number(stats.alphaHari) || 0;
+    const terlambatNew = Math.max(0, Math.round(Number(stats.telatMenit) || 0));
+
+    const savedKor = getSavedKoreksiGajiBulananForEmployee(empRef);
+    const gajiPokok = Math.round(Number(sal.gajiPokok) || 0);
+    const tunjProyek = Math.round(Number(sal.tunjProyek) || 0);
+    const tunjTransport = Math.round(Number(sal.tunjTransport) || 0);
+    const tunjPensiun = Math.round(Number(sal.tunjPensiun) || 0);
+    const insentiveProyek = Math.round(Number(sal.insentiveProyek) || 0);
+
+    const uangMakan = calcUangMakanBulanan(hariMealNew);
+    const masukLembur = calcLemburBulananNominal(gajiPokok, jamLemburNew);
+    const masukFee = savedKor ? Math.max(0, Math.round(Number(savedKor.masukFee) || 0)) : 0;
+    const masukBonus = savedKor ? Math.max(0, Math.round(Number(savedKor.masukBonus) || 0)) : 0;
+    const masukLainnya = savedKor ? Math.max(0, Math.round(Number(savedKor.masukLainnya) || 0)) : 0;
+    const totalPemasukan = masukFee + masukBonus + masukLembur + masukLainnya;
+
+    const koperasi = savedKor ? Math.max(0, Math.round(Number(savedKor.koperasi) || 0)) : Math.max(0, Math.round(Number(sal.koperasi) || 0));
+    const sumbangan = savedKor ? Math.max(0, Math.round(Number(savedKor.sumbangan) || 0)) : Math.max(0, Math.round(Number(sal.sumbangan) || 0));
+    const bpjsTk = savedKor ? Math.max(0, Math.round(Number(savedKor.bpjsTk) || 0)) : Math.max(0, Math.round(Number(sal.bpjsTk) || 0));
+    const bpjsKes = savedKor ? Math.max(0, Math.round(Number(savedKor.bpjsKes) || 0)) : Math.max(0, Math.round(Number(sal.bpjsKes) || 0));
+    const bonPinjaman = savedKor ? Math.max(0, Math.round(Number(savedKor.bonPinjaman) || 0)) : Math.max(0, Math.round(Number(sal.bonPinjaman) || 0));
+    const potLain = savedKor ? Math.max(0, Math.round(Number(savedKor.potLain) || 0)) : Math.max(0, Math.round(Number(sal.potLain) || 0));
+
+    const gajiKotor = gajiPokok + tunjProyek + tunjTransport + tunjPensiun + uangMakan + insentiveProyek + totalPemasukan;
+    const totPotongan = koperasi + sumbangan + bpjsTk + bpjsKes + bonPinjaman + potLain;
+    const gajiBersih = gajiKotor - totPotongan;
+
+    const korPayload = {
+      nik: empRef.nik,
+      nama: empRef.nama,
+      bagian: bagian,
+      bulan: period.bulan,
+      tahun: period.tahun,
+      jamLemburAsli: jamLemburNew,
+      jamLemburKoreksi: jamLemburNew,
+      hariMealAsli: hariMealNew,
+      hariMealKoreksi: hariMealNew,
+      izinAsli: izinNew,
+      izinKoreksi: izinNew,
+      sakitAsli: sakitNew,
+      sakitKoreksi: sakitNew,
+      alpaAsli: alpaNew,
+      alpaKoreksi: alpaNew,
+      terlambatAsli: terlambatNew,
+      terlambatKoreksi: terlambatNew,
+      gajiPokok: gajiPokok,
+      tunjProyek: tunjProyek,
+      tunjTransport: tunjTransport,
+      tunjPensiun: tunjPensiun,
+      uangMakan: uangMakan,
+      insentiveProyek: insentiveProyek,
+      masukFee: masukFee,
+      masukBonus: masukBonus,
+      masukLembur: masukLembur,
+      lembur: masukLembur,
+      masukLainnya: masukLainnya,
+      gajiKotor: gajiKotor,
+      koperasi: koperasi,
+      sumbangan: sumbangan,
+      bpjsTk: bpjsTk,
+      bpjsKes: bpjsKes,
+      bonPinjaman: bonPinjaman,
+      potLain: potLain,
+      totPotongan: totPotongan,
+      gajiBersih: gajiBersih,
+      updatedBy: currentUser ? (currentUser.nama || currentUser.username || '') : ''
+    };
+
+    const onSyncOk = function (res) {
+      if (res && !res.error) {
+        if (res.data && res.data.byKey) {
+          koreksiGajiBulananMap = res.data.byKey;
+          koreksiGajiBulananLoaded = true;
+        }
+        const kbSaveKey = buildKoreksiBulananKey(empRef.nik, period);
+        saveKoreksiAttCacheEntry('bulanan', kbSaveKey, korPayload);
+        lgbSavedSpreadsheetKey = '';
+        renderKoreksiBulananGrid();
+        renderLaporanGajiBulananTable();
+        if (typeof onDone === 'function') {
+          onDone({
+            synced: true,
+            waSynced: Boolean(res.waSynced),
+            jamLembur: jamLemburNew,
+            hariMeal: hariMealNew,
+            gajiBersih: gajiBersih,
+            note: 'Data absen ' + tanggalTitle + ' tersimpan di DtAbsen & Laporan Gaji Bulanan (' + period.bulan + ' ' + period.tahun + ') diperbarui \u2022 Lembur: ' + formatNumIndo(jamLemburNew) + ' Jam, Hari Meal: ' + formatNumIndo(hariMealNew) + ' Hari, Gaji Bersih: ' + formatRupiah(gajiBersih) + '.'
+          });
+        }
+      } else {
+        renderLaporanGajiBulananTable();
+        if (typeof onDone === 'function') {
+          onDone({
+            synced: false,
+            note: 'Data absen tersimpan di DtAbsen, namun gagal menyimpan sinkronisasi Koreksi/Laporan Gaji Bulanan: ' + ((res && res.error) || 'Kesalahan tidak diketahui')
+          });
+        }
+      }
+    };
+
+    const onSyncFail = function (err) {
+      renderLaporanGajiBulananTable();
+      if (typeof onDone === 'function') {
+        onDone({
+          synced: false,
+          note: 'Data absen tersimpan di DtAbsen, namun sinkronisasi Laporan Gaji Bulanan gagal: ' + (err && err.message ? err.message : err)
+        });
+      }
+    };
+
+    if (typeof google !== 'undefined' && google.script && google.script.run) {
+      google.script.run
+        .withSuccessHandler(onSyncOk)
+        .withFailureHandler(onSyncFail)
+        .saveKoreksiGajiBulanan(korPayload);
+      return;
+    }
+
+    postKaryawanApi({ action: 'saveKoreksiGajiBulanan', data: korPayload })
+      .then(onSyncOk)
+      .catch(onSyncFail);
+  });
+}
+
+function saveModalInlineEdit(event) {
+  if (event && event.preventDefault) event.preventDefault();
+  const st = activeModalInlineEdit;
+  if (!st || st.loading || st.saving) return;
+
+  const src = activeModalSource || 'harian';
+  const dataset = src === 'bulanan' ? bulananData : currentData;
+  if (!dataset || activeModalEmpIdx === null || !dataset.rows[activeModalEmpIdx]) return;
+
+  const origIdx = activeModalEmpIdx;
+  const row = dataset.rows[origIdx];
+  const empInfo = resolveModalEmployeeInfo(row, src);
+
+  const lpVal = (document.getElementById('empInlineLp') && document.getElementById('empInlineLp').value || '').trim();
+  const cinVal = (document.getElementById('empInlineCin') && document.getElementById('empInlineCin').value || '').trim();
+  const coutVal = (document.getElementById('empInlineCout') && document.getElementById('empInlineCout').value || '').trim();
+  const lsVal = (document.getElementById('empInlineLs') && document.getElementById('empInlineLs').value || '').trim();
+  const statusVal = (document.getElementById('empInlineStatus') && document.getElementById('empInlineStatus').value || '').trim();
+  const tlVal = (document.getElementById('empInlineTl') && document.getElementById('empInlineTl').value || '').trim();
+  const syncEl = document.getElementById('empInlineSyncLaporan');
+  const shouldSyncLaporan = src === 'bulanan' && (!syncEl || syncEl.checked);
+
+  if (st.mode === 'create' && !statusVal && !lpVal && !cinVal && !coutVal && !lsVal) {
+    setModalInlineEditorMsg('error', 'Isi minimal Jam Absen atau Status Kehadiran terlebih dahulu.');
+    return;
+  }
+
+  st.form = { lp: lpVal, cin: cinVal, cout: coutVal, ls: lsVal, statusKehadiran: statusVal, tl: tlVal };
+  st.syncLaporanBulanan = shouldSyncLaporan;
+  st.saving = true;
+  st.error = '';
+
+  const saveBtn = document.getElementById('empInlineSaveBtn');
+  if (saveBtn) {
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Menyimpan ke DtAbsen...';
+  }
+  setModalInlineEditorMsg('info', 'Menyimpan data absen ke sheet DtAbsen...');
+
+  const onAbsenSaved = function (res) {
+    if (!res || res.error) {
+      st.saving = false;
+      if (res && res.duplicate && Array.isArray(res.records) && res.records.length > 0) {
+        st.mode = 'edit';
+        st.records = res.records;
+        st.selectedRecordIdx = 0;
+        st.error = 'Data tanggal ini sudah ada di DtAbsen. Klik "Simpan Perubahan" untuk memperbarui baris yang ada.';
+        renderEmployeeModal(origIdx, src);
+        updateModalInlineOvertimePreview();
+        return;
+      }
+      st.error = (res && res.error) || 'Gagal menyimpan data absen ke DtAbsen.';
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = st.mode === 'edit' ? 'Simpan Perubahan' : 'Tambah & Simpan';
+      }
+      setModalInlineEditorMsg('error', st.error);
+      return;
+    }
+
+    let finalRecords = [];
+    if (st.mode === 'edit' && res.updated && Array.isArray(res.updated.records) && res.updated.records.length > 0) {
+      finalRecords = res.updated.records;
+    } else if (st.mode === 'create' && res.created) {
+      finalRecords = [res.created];
+    } else {
+      finalRecords = [{
+        lemburPagi: lpVal,
+        checkIn: cinVal,
+        checkOut: coutVal,
+        lemburSore: lsVal,
+        statusKehadiran: statusVal,
+        statusTerlambat: tlVal
+      }];
+    }
+
+    const editedGroupIdx = st.groupIdx;
+    const editedTanggalTitle = st.tanggalTitle;
+
+    // 1. Perbarui dataset lokal segera agar ringkasan modal & tabel utama langsung berubah
+    applySavedAbsenRecordsToDatasetRow(dataset, origIdx, editedGroupIdx, finalRecords, src === 'bulanan');
+    if (src === 'bulanan') {
+      renderBulananTableBody();
+    } else {
+      renderTableBody();
+      renderDashboard(currentData);
+    }
+
+    // 2. Tutup panel inline edit & sorot baris yang baru disimpan
+    activeModalInlineEdit = null;
+    activeModalSavedFlashGroupIdx = editedGroupIdx;
+    renderEmployeeModal(origIdx, src);
+    setTimeout(function () {
+      if (activeModalSavedFlashGroupIdx === editedGroupIdx) {
+        activeModalSavedFlashGroupIdx = null;
+      }
+    }, 2400);
+
+    // 3. Sinkronkan juga ke Laporan Gaji Bulanan (KoreksiGajiBulanan + LaporanGajiWA) jika mode bulanan
+    if (shouldSyncLaporan) {
+      setModalInlineSaveBanner('info', 'Tersimpan di DtAbsen! Menyinkronkan perubahan ke Laporan Gaji Bulanan...');
+      setModalFooterSyncInfo('Menyinkronkan ke Laporan Gaji Bulanan...');
+      syncModalEmployeeToLaporanGajiBulanan(dataset.rows[origIdx], empInfo, editedTanggalTitle, function (syncRes) {
+        if (syncRes && syncRes.synced) {
+          setModalInlineSaveBanner('success', syncRes.note);
+          setModalFooterSyncInfo('\u2713 Tersimpan di DtAbsen & Laporan Gaji Bulanan');
+        } else {
+          setModalInlineSaveBanner('success', (syncRes && syncRes.note) || ('Data absen ' + editedTanggalTitle + ' berhasil disimpan ke DtAbsen.'));
+          setModalFooterSyncInfo('\u2713 Tersimpan di DtAbsen');
+        }
+      });
+    } else {
+      if (src === 'bulanan') {
+        renderKoreksiBulananGrid();
+        renderLaporanGajiBulananTable();
+      }
+      setModalInlineSaveBanner('success', 'Data absen ' + editedTanggalTitle + ' berhasil disimpan ke sheet DtAbsen.');
+      setModalFooterSyncInfo('\u2713 Tersimpan di DtAbsen');
+    }
+  };
+
+  const onAbsenFail = function (err) {
+    st.saving = false;
+    st.error = 'Gagal menyimpan ke DtAbsen: ' + (err && err.message ? err.message : err);
+    if (saveBtn) {
+      saveBtn.disabled = false;
+      saveBtn.textContent = st.mode === 'edit' ? 'Simpan Perubahan' : 'Tambah & Simpan';
+    }
+    setModalInlineEditorMsg('error', st.error);
+  };
+
+  if (st.mode === 'edit') {
+    const rec = st.records[st.selectedRecordIdx];
+    if (!rec) {
+      onAbsenFail(new Error('Data baris DtAbsen tidak ditemukan.'));
+      return;
+    }
+    const updatePayload = {
+      rowNumber: rec.rowNumber,
+      id: rec.id,
+      nik: rec.nik || empInfo.nik,
+      tanggal: rec.tanggal || st.tanggalYmd,
+      lemburPagi: lpVal,
+      checkIn: cinVal,
+      checkOut: coutVal,
+      lemburSore: lsVal,
+      statusKehadiran: statusVal,
+      statusTerlambat: tlVal
+    };
+    if (typeof google !== 'undefined' && google.script && google.script.run) {
+      google.script.run
+        .withSuccessHandler(onAbsenSaved)
+        .withFailureHandler(onAbsenFail)
+        .updateAbsenRecord(updatePayload);
+      return;
+    }
+    postKaryawanApi({ action: 'updateAbsen', data: updatePayload })
+      .then(onAbsenSaved)
+      .catch(onAbsenFail);
+  } else {
+    const pengabsen = (currentUser && (currentUser.nama || currentUser.username))
+      ? (currentUser.nama || currentUser.username)
+      : 'Admin';
+    const createPayload = {
+      namaPengguna: pengabsen,
+      nik: empInfo.nik,
+      nama: empInfo.nama,
+      status: empInfo.status,
+      bagian: empInfo.bagian,
+      tanggal: st.tanggalYmd,
+      lemburPagi: lpVal,
+      checkIn: cinVal,
+      checkOut: coutVal,
+      lemburSore: lsVal,
+      statusKehadiran: statusVal,
+      statusTerlambat: tlVal
+    };
+    if (typeof google !== 'undefined' && google.script && google.script.run) {
+      google.script.run
+        .withSuccessHandler(onAbsenSaved)
+        .withFailureHandler(onAbsenFail)
+        .createAbsenRecord(createPayload);
+      return;
+    }
+    postKaryawanApi({ action: 'createAbsen', data: createPayload })
+      .then(onAbsenSaved)
+      .catch(onAbsenFail);
+  }
+}
+
+function openLaporanBulananFromEmployeeModal() {
+  closeEmployeeModal();
+  navigateTo('laporan-bulanan');
+  renderLaporanGajiBulananTable();
+}
+
 function renderEmployeeModal(origIdx, sourceKey) {
   const src = sourceKey || activeModalSource || 'harian';
   const dataset = src === 'bulanan' ? bulananData : currentData;
@@ -2068,6 +2873,25 @@ function renderEmployeeModal(origIdx, sourceKey) {
   const telatKali = stats.telatKali;
   const telatMenit = stats.telatMenit;
   const dailyDetails = stats.dailyDetails;
+  activeModalLastDailyDetails = dailyDetails;
+
+  const allowEdit = canEditAttendanceFromModal();
+  const colSpanCount = allowEdit ? 12 : 11;
+
+  const actionTh = document.getElementById('modalActionColHead');
+  if (actionTh) actionTh.style.display = allowEdit ? '' : 'none';
+  const editHintEl = document.getElementById('modalEditHint');
+  if (editHintEl) {
+    editHintEl.style.display = allowEdit ? 'inline-flex' : 'none';
+    editHintEl.innerHTML = src === 'bulanan'
+      ? 'Klik <strong>Edit</strong> pada baris tanggal untuk mengubah data absen (tersimpan ke <strong>DtAbsen</strong> &amp; otomatis sinkron ke <strong>Laporan Gaji Bulanan</strong>).'
+      : 'Klik <strong>Edit</strong> pada baris tanggal untuk mengubah data absen langsung ke <strong>DtAbsen</strong>.';
+  }
+  const goLgbBtn = document.getElementById('modalGoLaporanBulananBtn');
+  if (goLgbBtn) {
+    const canSeeLgb = src === 'bulanan' && (!currentUser || hasMenuAccess('laporan-bulanan'));
+    goLgbBtn.style.display = canSeeLgb ? 'inline-flex' : 'none';
+  }
 
   document.getElementById('modalEmpName').textContent = row.nama || '-';
   document.getElementById('modalEmpNo').textContent = 'No. ' + (row.no || '-');
@@ -2113,12 +2937,19 @@ function renderEmployeeModal(origIdx, sourceKey) {
     + '</div>'
   ).join('');
 
-  document.getElementById('modalDailyBody').innerHTML = dailyDetails.map(d => {
+  document.getElementById('modalDailyBody').innerHTML = dailyDetails.map((d, dIdx) => {
     const hasOtEntry = d.otInfo.entries && d.otInfo.entries.length > 0;
     const otPointsHtml = hasOtEntry
       ? '<span class="ot-total-badge">' + escapeHtml(formatNumIndo(d.otInfo.totalPoints)) + ' Jam</span>'
       : '-';
-    return '<tr>'
+    const isEditingThis = Boolean(activeModalInlineEdit && activeModalInlineEdit.detailIdx === dIdx);
+    const isFlashed = activeModalSavedFlashGroupIdx !== null && activeModalSavedFlashGroupIdx === d.groupIdx;
+    const rowCls = isEditingThis ? ' class="emp-editing-source-row"' : (isFlashed ? ' class="emp-saved-flash-row"' : '');
+    const actionCell = allowEdit
+      ? '<td><button type="button" class="emp-row-edit-btn' + (isEditingThis ? ' active' : '') + '" onclick="openModalInlineEdit(' + dIdx + ')" title="Edit absen tanggal ' + escapeHtml(d.tanggal) + '">' + (isEditingThis ? 'Tutup' : '&#x270E; Edit') + '</button></td>'
+      : '';
+
+    const dataRowHtml = '<tr' + rowCls + '>'
       + '<td style="font-weight:600;">' + escapeHtml(d.tanggal) + '</td>'
       + '<td><span class="status-pill ' + d.statusClass + '">' + escapeHtml(d.statusText) + '</span></td>'
       + '<td>' + escapeHtml(d.vals.LPP) + '</td>'
@@ -2130,7 +2961,13 @@ function renderEmployeeModal(origIdx, sourceKey) {
       + '<td class="col-ot-calc">' + renderOvertimeCalcHtml(d.otInfo) + '</td>'
       + '<td>' + otPointsHtml + '</td>'
       + '<td>' + escapeHtml(d.vals.TL) + '</td>'
+      + actionCell
       + '</tr>';
+
+    if (isEditingThis) {
+      return dataRowHtml + buildModalInlineEditorRowHtml(colSpanCount);
+    }
+    return dataRowHtml;
   }).join('');
 
   document.getElementById('modalDailyFoot').innerHTML =
@@ -2146,7 +2983,12 @@ function renderEmployeeModal(origIdx, sourceKey) {
     + '<td class="col-ot-calc">' + (totalLemburAktual > 0 ? escapeHtml('Total Aktual: ' + formatNumIndo(totalLemburAktual) + ' jam (' + lemburHari + ' hari)') : '-') + '</td>'
     + '<td><span class="ot-total-badge">' + escapeHtml(formatNumIndo(totalLemburJam)) + ' Jam</span></td>'
     + '<td>' + escapeHtml(formatNumIndo(telatMenit)) + '</td>'
+    + (allowEdit ? '<td>-</td>' : '')
     + '</tr>';
+
+  if (activeModalInlineEdit && !activeModalInlineEdit.loading) {
+    updateModalInlineOvertimePreview();
+  }
 }
 
 function applyFreshLemburConfig(freshConfig) {
@@ -2191,8 +3033,18 @@ function openEmployeeModal(origIdx, sourceKey, overrideEmp) {
   activeModalEmpNik = (overrideEmp && overrideEmp.nik)
     ? String(overrideEmp.nik).trim()
     : String(dataset.rows[origIdx].nik || '').trim();
+  activeModalInlineEdit = null;
+  activeModalSavedFlashGroupIdx = null;
+  activeModalInlineReqSeq++;
+  setModalInlineSaveBanner('', '');
+  setModalFooterSyncInfo('');
   renderEmployeeModal(origIdx, src);
   document.getElementById('employeeModal').classList.remove('hidden');
+
+  // Siapkan data master gaji bulanan & koreksi di latar belakang agar sinkronisasi cepat saat mengedit absen bulanan
+  if (src === 'bulanan' && canEditAttendanceFromModal()) {
+    ensureBulananPayrollDepsLoaded();
+  }
 
   // Sinkronkan aturan terbaru langsung dari sheet DtJamLembur setiap popup dibuka
   if (typeof google !== 'undefined' && google.script && google.script.run) {
@@ -2219,11 +3071,17 @@ function openEmployeeModal(origIdx, sourceKey, overrideEmp) {
 function closeEmployeeModal() {
   activeModalEmpIdx = null;
   activeModalEmpNik = '';
+  activeModalInlineEdit = null;
+  activeModalSavedFlashGroupIdx = null;
+  activeModalInlineReqSeq++;
+  setModalInlineSaveBanner('', '');
+  setModalFooterSyncInfo('');
   document.getElementById('employeeModal').classList.add('hidden');
 }
 
 function onModalBackdropClick(event) {
   if (event.target && event.target.id === 'employeeModal') {
+    if (activeModalInlineEdit && activeModalInlineEdit.saving) return;
     closeEmployeeModal();
   }
 }
@@ -2390,6 +3248,9 @@ function triggerGlobalSaveShortcut(e) {
       return submitFormOrClickBtn('editAbsenForm', 'eaSaveBtn', submitEditAbsenForm, e);
     }
   }
+  if (isModalVisible('employeeModal') && activeModalInlineEdit && !activeModalInlineEdit.loading) {
+    return submitFormOrClickBtn('empInlineEditForm', 'empInlineSaveBtn', saveModalInlineEdit, e);
+  }
   if (isModalVisible('penggunaFormModal')) {
     return submitFormOrClickBtn('penggunaForm', 'pfSaveBtn', submitPenggunaForm, e);
   }
@@ -2509,6 +3370,10 @@ document.addEventListener('keydown', function (e) {
       e.preventDefault();
       activeEl.value = '';
       activeEl.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
+    if (isModalVisible('employeeModal') && activeModalInlineEdit) {
+      cancelModalInlineEdit();
       return;
     }
     closeEmployeeModal();

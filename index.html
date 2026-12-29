@@ -2161,7 +2161,7 @@
 
   <!-- Modal Ringkasan Karyawan -->
   <div id="employeeModal" class="modal-backdrop hidden" onclick="onModalBackdropClick(event)">
-    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalEmpName">
+    <div class="modal-card" style="max-width: 1080px;" role="dialog" aria-modal="true" aria-labelledby="modalEmpName">
       <div class="modal-header">
         <div>
           <h2 id="modalEmpName">-</h2>
@@ -2179,8 +2179,12 @@
         <div>
           <div class="detail-header-row">
             <div class="detail-section-title">Rincian Harian</div>
+            <div id="modalEditHint" class="modal-edit-hint" style="display:none;">
+              Klik <strong>Edit</strong> pada baris tanggal untuk mengubah data absen (tersimpan ke <strong>DtAbsen</strong> &amp; otomatis sinkron ke <strong>Laporan Gaji Bulanan</strong>).
+            </div>
           </div>
           <div id="modalLemburRuleInfo" class="lembur-info-box"></div>
+          <div id="modalInlineSaveStatus" class="ea-msg" style="margin-bottom: 10px;"></div>
           <div class="detail-table-wrap">
             <table class="detail-table">
               <thead>
@@ -2196,6 +2200,7 @@
                   <th>Hitungan Lembur</th>
                   <th>Jam Lembur</th>
                   <th>TL (mnt)</th>
+                  <th id="modalActionColHead" style="width: 72px;">Aksi</th>
                 </tr>
               </thead>
               <tbody id="modalDailyBody"></tbody>
@@ -2204,8 +2209,13 @@
           </div>
         </div>
       </div>
-      <div class="modal-footer">
-        <button class="btn btn-primary" onclick="closeEmployeeModal()">Tutup</button>
+      <div class="modal-footer modal-footer-between">
+        <div id="modalFooterSyncInfo" class="modal-footer-sync-info"></div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <button type="button" id="modalGoLaporanBulananBtn" class="btn btn-success" style="display:none;"
+            onclick="openLaporanBulananFromEmployeeModal()">Lihat Laporan Gaji Bulanan</button>
+          <button type="button" class="btn btn-primary" onclick="closeEmployeeModal()">Tutup</button>
+        </div>
       </div>
     </div>
   </div>
