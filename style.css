@@ -5022,6 +5022,50 @@ table.attendance-table {
   flex-shrink: 0;
 }
 
+.modal-header.modal-header-emp {
+  align-items: center;
+}
+
+.modal-emp-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex: 1;
+}
+
+.modal-emp-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.modal-emp-photo {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal-emp-photo .emp-avatar {
+  width: 60px;
+  height: 60px;
+  font-size: 20px;
+  border: 2.5px solid rgba(255, 255, 255, 0.45);
+  box-shadow: 0 4px 14px rgba(2, 6, 23, 0.35);
+}
+
+@media (max-width: 640px) {
+  .modal-emp-head {
+    gap: 10px;
+  }
+
+  .modal-emp-photo .emp-avatar {
+    width: 48px;
+    height: 48px;
+    font-size: 16px;
+  }
+}
+
 .modal-header h2 {
   font-size: 17px;
   font-weight: 700;

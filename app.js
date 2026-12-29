@@ -1,9 +1,10 @@
 // Web App URL Google Apps Script (API JSON)
-const API_URL = 'https://script.google.com/macros/s/AKfycbz-F6aituMsYIbIxMIyOQuLtBRfb1VknDDH6lMGxhImntnNkwBM4BpRgLA8tYLIUqQQ/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbyh_MzoduIn-TzVdJ_UuILQB9-Fo9hXuaccdzA9IBLnqHn8mY42uD2PhAhFf7CrB4Pi/exec';
 
 let currentData = null;
 let bulananData = null;
 let karyawanData = null;
+let karyawanDataLoading = false;
 let penggunaData = null;
 let gajiHarianMasterData = null;
 let gajiHarianMasterLoading = false;
@@ -48,6 +49,7 @@ let currentUser = null;
 let activeModalEmpIdx = null;
 let activeModalSource = 'harian';
 let activeModalEmpNik = '';
+let activeModalEmpFoto = '';
 let pendingGajiHarianEmpIdx = null;
 let activeGajiSlipEmpIdx = null;
 let pendingGajiSlipEmpIdx = null;
@@ -3051,6 +3053,49 @@ function openLaporanBulananFromEmployeeModal() {
   renderLaporanGajiBulananTable();
 }
 
+function resolveEmployeePhotoUrl(row, overrideFoto) {
+  const directOverride = String(overrideFoto || '').trim();
+  if (directOverride && directOverride !== '-') return directOverride;
+
+  if (karyawanData && Array.isArray(karyawanData.rows) && row) {
+    const nikKey = normalizeTextKey(row.nik || activeModalEmpNik || '');
+    const namaKey = normalizeTextKey(row.nama || '');
+    const bagianKey = normalizeTextKey(row.bagian || '');
+    let matched = null;
+    if (nikKey) {
+      matched = karyawanData.rows.find(function (k) {
+        return normalizeTextKey(k.nik) === nikKey;
+      }) || null;
+    }
+    if (!matched && namaKey && bagianKey) {
+      matched = karyawanData.rows.find(function (k) {
+        return normalizeTextKey(k.nama) === namaKey && normalizeTextKey(k.bagian) === bagianKey;
+      }) || null;
+    }
+    if (!matched && namaKey) {
+      matched = karyawanData.rows.find(function (k) {
+        return normalizeTextKey(k.nama) === namaKey;
+      }) || null;
+    }
+    if (matched && matched.foto) {
+      const mFoto = String(matched.foto).trim();
+      if (mFoto && mFoto !== '-') return mFoto;
+    }
+  }
+
+  const rowFoto = row && row.foto ? String(row.foto).trim() : '';
+  if (rowFoto && rowFoto !== '-') return rowFoto;
+  return '';
+}
+
+function renderEmployeeModalPhoto(row, overrideFoto) {
+  const photoSlot = document.getElementById('modalEmpPhoto');
+  if (!photoSlot) return;
+  const nama = (row && row.nama) ? row.nama : '-';
+  const fotoUrl = resolveEmployeePhotoUrl(row, overrideFoto);
+  photoSlot.innerHTML = buildAvatarHtml(fotoUrl, nama);
+}
+
 function renderEmployeeModal(origIdx, sourceKey) {
   const src = sourceKey || activeModalSource || 'harian';
   const dataset = src === 'bulanan' ? bulananData : currentData;
@@ -3094,6 +3139,7 @@ function renderEmployeeModal(origIdx, sourceKey) {
     goLgbBtn.style.display = canSeeLgb ? 'inline-flex' : 'none';
   }
 
+  renderEmployeeModalPhoto(row, activeModalEmpFoto);
   document.getElementById('modalEmpName').textContent = row.nama || '-';
   document.getElementById('modalEmpNo').textContent = 'No. ' + (row.no || '-');
   const nikVal = row.nik || activeModalEmpNik || '';
@@ -3234,6 +3280,9 @@ function openEmployeeModal(origIdx, sourceKey, overrideEmp) {
   activeModalEmpNik = (overrideEmp && overrideEmp.nik)
     ? String(overrideEmp.nik).trim()
     : String(dataset.rows[origIdx].nik || '').trim();
+  activeModalEmpFoto = (overrideEmp && overrideEmp.foto)
+    ? String(overrideEmp.foto).trim()
+    : '';
   activeModalInlineEdit = null;
   activeModalSavedFlashGroupIdx = null;
   activeModalInlineReqSeq++;
@@ -3241,6 +3290,10 @@ function openEmployeeModal(origIdx, sourceKey, overrideEmp) {
   setModalFooterSyncInfo('');
   renderEmployeeModal(origIdx, src);
   document.getElementById('employeeModal').classList.remove('hidden');
+
+  if (!resolveEmployeePhotoUrl(dataset.rows[origIdx], activeModalEmpFoto) && !karyawanData && !karyawanDataLoading) {
+    loadKaryawanData(false);
+  }
 
   // Siapkan data master gaji bulanan & koreksi di latar belakang agar sinkronisasi cepat saat mengedit absen bulanan
   if (src === 'bulanan' && canEditAttendanceFromModal()) {
@@ -3272,6 +3325,7 @@ function openEmployeeModal(origIdx, sourceKey, overrideEmp) {
 function closeEmployeeModal() {
   activeModalEmpIdx = null;
   activeModalEmpNik = '';
+  activeModalEmpFoto = '';
   activeModalInlineEdit = null;
   activeModalSavedFlashGroupIdx = null;
   activeModalInlineReqSeq++;
@@ -3891,6 +3945,12 @@ function renderKaryawanAll(data) {
   renderEditAbsenGrid();
   renderLaporanGajiHarianTable();
   renderLaporanGajiBulananTable();
+  if (isModalVisible('employeeModal') && activeModalEmpIdx !== null) {
+    const activeDs = activeModalSource === 'bulanan' ? bulananData : currentData;
+    if (activeDs && Array.isArray(activeDs.rows) && activeDs.rows[activeModalEmpIdx]) {
+      renderEmployeeModalPhoto(activeDs.rows[activeModalEmpIdx], activeModalEmpFoto);
+    }
+  }
 }
 
 function renderGajiHarianGrid() {
@@ -4001,7 +4061,9 @@ function openEmptyEmployeeAttendanceModal(emp, dataset) {
   activeModalSource = 'harian';
   activeModalEmpIdx = null;
   activeModalEmpNik = emp.nik || '';
+  activeModalEmpFoto = emp.foto || '';
 
+  renderEmployeeModalPhoto(emp, emp.foto);
   document.getElementById('modalEmpName').textContent = emp.nama || '-';
   document.getElementById('modalEmpNo').textContent = 'Harian';
   const modalNikEl = document.getElementById('modalEmpNik');
@@ -11141,6 +11203,7 @@ function onKaryawanModalBackdrop(event, modalId) {
 }
 
 function loadKaryawanData(showLoader) {
+  karyawanDataLoading = true;
   if (showLoader !== false) {
     setLoading(true, 'Memuat data dari sheet DataKaryawan...');
   }
@@ -11148,10 +11211,12 @@ function loadKaryawanData(showLoader) {
   if (typeof google !== 'undefined' && google.script && google.script.run) {
     google.script.run
       .withSuccessHandler(function (data) {
+        karyawanDataLoading = false;
         setLoading(false);
         renderKaryawanAll(data);
       })
       .withFailureHandler(function (err) {
+        karyawanDataLoading = false;
         setLoading(false);
         showError('Gagal memuat DataKaryawan: ' + (err && err.message ? err.message : err));
       })
@@ -11171,10 +11236,12 @@ function loadKaryawanData(showLoader) {
       return fetchJsonp(API_URL, paramsObj);
     })
     .then(function (data) {
+      karyawanDataLoading = false;
       setLoading(false);
       renderKaryawanAll(data);
     })
     .catch(function (err) {
+      karyawanDataLoading = false;
       setLoading(false);
       showError('Gagal memuat DataKaryawan: ' + (err && err.message ? err.message : err) + ' — Pastikan Code.gs terbaru sudah di-deploy sebagai New version.');
     });

@@ -2170,14 +2170,17 @@
   <!-- Modal Ringkasan Karyawan -->
   <div id="employeeModal" class="modal-backdrop hidden" onclick="onModalBackdropClick(event)">
     <div class="modal-card" style="max-width: 1080px;" role="dialog" aria-modal="true" aria-labelledby="modalEmpName">
-      <div class="modal-header">
-        <div>
-          <h2 id="modalEmpName">-</h2>
-          <div class="modal-meta">
-            <span id="modalEmpNo" class="modal-badge">No. -</span>
-            <span id="modalEmpNik" class="modal-badge" style="display:none;">NIK: -</span>
-            <span id="modalEmpBagian" class="modal-badge">-</span>
-            <span id="modalPeriodText">-</span>
+      <div class="modal-header modal-header-emp">
+        <div class="modal-emp-head">
+          <div id="modalEmpPhoto" class="modal-emp-photo"></div>
+          <div class="modal-emp-info">
+            <h2 id="modalEmpName">-</h2>
+            <div class="modal-meta">
+              <span id="modalEmpNo" class="modal-badge">No. -</span>
+              <span id="modalEmpNik" class="modal-badge" style="display:none;">NIK: -</span>
+              <span id="modalEmpBagian" class="modal-badge">-</span>
+              <span id="modalPeriodText">-</span>
+            </div>
           </div>
         </div>
         <button class="modal-close" onclick="closeEmployeeModal()" title="Tutup">&times;</button>
