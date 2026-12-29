@@ -1,5 +1,5 @@
 // Web App URL Google Apps Script (API JSON)
-const API_URL = 'https://script.google.com/macros/s/AKfycby8Nw-qwza35n9otBVt_-ONg3DXsHGmn4PcCkqnIijOPst_U7ugQPStO686jHuYkE9J/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbxe-WiM7rTaddROEtD4OQM8GQCGDCmdxzuGMsjO9E8UmR_vMTxuQHkMmV55V3rFZo_9/exec';
 
 let currentData = null;
 let bulananData = null;
@@ -814,17 +814,23 @@ function mapCanonicalAttendanceSubCol(rawLabel, hasExplicitHm) {
   if (up === 'C-IN' || up === 'CIN' || up === 'CHECK IN') return 'C-IN';
   if (up === 'C-OUT' || up === 'COT' || up === 'CHECK OUT') return 'C-OUT';
   if (up === 'LS' || up === 'JLS' || up === 'LPS') return 'LS';
+  if (up === 'LBR' || up === 'LEMBUR' || up === 'JAM LEMBUR') return 'LBR';
   if (up === 'HM' || up === 'SH') return 'HM';
   if (up === 'KET' || up === 'KETERANGAN') return hasExplicitHm ? 'KET' : 'HM';
   if (up === 'TL') return 'TL';
   return up;
 }
 
-function normalizeAttendanceDatasetFormat(data) {
+function normalizeAttendanceDatasetFormat(data, options) {
   if (!data || !Array.isArray(data.dayGroups)) return data;
+  const isBulanan = Boolean(options && options.isBulanan);
 
-  const TARGET_ORDER = ['LP', 'C-IN', 'C-OUT', 'LS', 'HM', 'KET', 'TL'];
+  const TARGET_ORDER = ['LP', 'C-IN', 'C-OUT', 'LS', 'LBR', 'HM', 'KET', 'TL'];
+  const LEGACY7_SLOTS = ['LP', 'C-IN', 'C-OUT', 'LS', 'HM', 'KET', 'TL'];
   const LEGACY6_SLOTS = ['LP', 'C-IN', 'C-OUT', 'LS', 'HM', 'TL'];
+
+  const normLemburRules = normalizeLemburRules(data.lemburRules);
+  const lemburRounding = Array.isArray(data.lemburRounding) ? data.lemburRounding : [];
 
   const groupPlans = data.dayGroups.map(group => {
     const subCols = (group && Array.isArray(group.subCols)) ? group.subCols : [];
@@ -837,13 +843,15 @@ function normalizeAttendanceDatasetFormat(data) {
     mappedSlots.forEach((slot, idx) => {
       if (slotOffsets[slot] === undefined) slotOffsets[slot] = idx;
     });
-    const isSevenCol = subCols.length === 7 && TARGET_ORDER.every(k => slotOffsets[k] !== undefined);
-    const isLegacySixCol = !isSevenCol && subCols.length === 6 && LEGACY6_SLOTS.every(k => slotOffsets[k] !== undefined);
+    const isEightCol = subCols.length === 8 && TARGET_ORDER.every(k => slotOffsets[k] !== undefined);
+    const isLegacySevenCol = !isEightCol && subCols.length === 7 && LEGACY7_SLOTS.every(k => slotOffsets[k] !== undefined);
+    const isLegacySixCol = !isEightCol && !isLegacySevenCol && subCols.length === 6 && LEGACY6_SLOTS.every(k => slotOffsets[k] !== undefined);
     return {
       subCols: subCols,
       mappedSlots: mappedSlots,
       slotOffsets: slotOffsets,
-      isSevenCol: isSevenCol,
+      isEightCol: isEightCol,
+      isLegacySevenCol: isLegacySevenCol,
       isLegacySixCol: isLegacySixCol
     };
   });
@@ -851,6 +859,7 @@ function normalizeAttendanceDatasetFormat(data) {
   if (Array.isArray(data.rows)) {
     data.rows.forEach(row => {
       if (!row || !Array.isArray(row.cells)) return;
+      const isSecurityBulananRow = isBulanan && isSecurityBagian(row.bagian);
       const newCells = [];
       let cursor = 0;
 
@@ -859,7 +868,7 @@ function normalizeAttendanceDatasetFormat(data) {
         const origSlice = row.cells.slice(cursor, cursor + len);
         cursor += len;
 
-        if (!plan.isSevenCol && !plan.isLegacySixCol) {
+        if (!plan.isEightCol && !plan.isLegacySevenCol && !plan.isLegacySixCol) {
           origSlice.forEach(c => newCells.push(c || { v: '-', bg: '', fg: '' }));
           return;
         }
@@ -877,8 +886,19 @@ function normalizeAttendanceDatasetFormat(data) {
         const lsVal = formatTimeCellDisplay(getRaw('LS'));
         const hasAnyTime = isFilledValue(lpVal) || isFilledValue(cinVal) || isFilledValue(coutVal) || isFilledValue(lsVal);
 
+        let lbrVal = '-';
+        if (normLemburRules.length > 0) {
+          const otInfo = calculateDailyOvertime({ LPP: lpVal, LPS: lsVal }, normLemburRules, lemburRounding);
+          if (otInfo && otInfo.entries && otInfo.entries.length > 0) {
+            lbrVal = formatNumIndo(otInfo.totalPoints);
+          }
+        } else if (plan.isEightCol) {
+          const rawLbr = getRaw('LBR');
+          if (rawLbr && rawLbr !== '-') lbrVal = rawLbr;
+        }
+
         const rawHm = getRaw('HM');
-        const rawKet = plan.isSevenCol ? getRaw('KET') : '-';
+        const rawKet = (plan.isEightCol || plan.isLegacySevenCol) ? getRaw('KET') : '-';
 
         let ketVal = rawKet !== '-' ? parseAttendanceKetCode(rawKet) : '-';
         if (ketVal === '-' && rawKet !== '-' && !/^-?\d+(?:[.,]\d+)?$/.test(rawKet)) {
@@ -908,7 +928,9 @@ function normalizeAttendanceDatasetFormat(data) {
         const hmNum = parseNumIndo(hmVal);
         const rawTl = getRaw('TL');
         let tlVal = rawTl;
-        if (hasAnyTime) {
+        if (isSecurityBulananRow) {
+          tlVal = '-';
+        } else if (hasAnyTime) {
           if (!tlVal || tlVal === '-') tlVal = '0';
         } else if (ketVal !== '-' || hmVal === '-') {
           if (!tlVal || tlVal === '0') tlVal = '-';
@@ -922,6 +944,7 @@ function normalizeAttendanceDatasetFormat(data) {
         newCells.push({ v: cinVal, bg: '', fg: '' });
         newCells.push({ v: coutVal, bg: '', fg: '' });
         newCells.push({ v: lsVal, bg: '', fg: '' });
+        newCells.push({ v: lbrVal, bg: '', fg: '' });
         newCells.push({ v: hmVal, bg: '', fg: '' });
         newCells.push(buildKetCellObject(ketVal));
         newCells.push({ v: tlVal, bg: '', fg: '' });
@@ -939,7 +962,7 @@ function normalizeAttendanceDatasetFormat(data) {
   data.dayGroups.forEach((group, idx) => {
     const plan = groupPlans[idx];
     if (!group || !plan) return;
-    if (plan.isSevenCol || plan.isLegacySixCol) {
+    if (plan.isEightCol || plan.isLegacySevenCol || plan.isLegacySixCol) {
       group.subCols = TARGET_ORDER.map((lbl, i) => ({ index: i, label: lbl }));
     }
   });
@@ -1031,7 +1054,7 @@ function renderBulananAll(data) {
     return;
   }
   showError('');
-  normalizeAttendanceDatasetFormat(data);
+  normalizeAttendanceDatasetFormat(data, { isBulanan: true });
   bulananData = data;
 
   syncTopbarForPage();
@@ -1110,6 +1133,7 @@ function renderBulananTableBody() {
 
   const dayStartIndices = {};
   const timeColIndices = {};
+  const tlColIndices = {};
   let cursor = 0;
   bulananData.dayGroups.forEach(g => {
     dayStartIndices[cursor] = true;
@@ -1117,6 +1141,8 @@ function renderBulananTableBody() {
       const lbl = String(sc.label || '').trim().toUpperCase();
       if (lbl === 'CIN' || lbl === 'C-IN' || lbl === 'COT' || lbl === 'C-OUT' || lbl === 'LPP' || lbl === 'LPS' || lbl === 'JLP' || lbl === 'JLS' || lbl === 'LP' || lbl === 'LS') {
         timeColIndices[cursor] = true;
+      } else if (lbl === 'TL' || lbl === 'TELAT' || lbl === 'TERLAMBAT') {
+        tlColIndices[cursor] = true;
       }
       cursor++;
     });
@@ -1160,6 +1186,7 @@ function renderBulananTableBody() {
         + '</td>';
       tr += '<td class="col-bagian" title="' + escapeHtml(row.bagian) + '">' + escapeHtml(row.bagian) + '</td>';
 
+      const isSecurityRow = isSecurityBagian(row.bagian);
       row.cells.forEach((cell, idx) => {
         const dividerClass = dayStartIndices[idx] ? ' day-divider' : '';
         const boldClass = cell.bold ? ' status-bold' : '';
@@ -1168,7 +1195,9 @@ function renderBulananTableBody() {
         if (!isDefaultWhite) styleParts.push('background-color:' + cell.bg);
         if (cell.fg) styleParts.push('color:' + cell.fg);
         const styleAttr = styleParts.length ? ' style="' + styleParts.join(';') + '"' : '';
-        const displayVal = timeColIndices[idx] ? formatTimeCellDisplay(cell.v) : (cell.v || '-');
+        const displayVal = (isSecurityRow && tlColIndices[idx])
+          ? '-'
+          : (timeColIndices[idx] ? formatTimeCellDisplay(cell.v) : (cell.v || '-'));
         tr += '<td class="data-cell' + dividerClass + boldClass + '"' + styleAttr + '>' + escapeHtml(displayVal) + '</td>';
       });
 
@@ -1578,7 +1607,7 @@ function calculateEveningOvertimeOut(timeStr, normRules, roundingRules) {
  * serta fallback berdasarkan posisi kolom terhadap CIN jika nama header berbeda.
  */
 function extractDayVals(group, row, startCursor) {
-  const dayVals = { LPP: '-', CIN: '-', COT: '-', SH: '-', KET: '-', LPS: '-', TL: '-' };
+  const dayVals = { LPP: '-', CIN: '-', COT: '-', SH: '-', KET: '-', LPS: '-', LBR: '-', TL: '-' };
   const rawEntries = [];
   let cursor = startCursor;
 
@@ -1599,6 +1628,9 @@ function extractDayVals(group, row, startCursor) {
       e.mapped = true;
     } else if (e.lbl === 'C-OUT' || e.lbl === 'COT' || e.lbl === 'CHECK OUT' || e.lbl === 'PULANG') {
       dayVals.COT = formatTimeCellDisplay(e.val);
+      e.mapped = true;
+    } else if (e.lbl === 'LBR' || e.lbl === 'JAM LEMBUR') {
+      dayVals.LBR = e.val;
       e.mapped = true;
     } else if (e.lbl === 'HM' || e.lbl === 'SH' || e.lbl === 'STATUS HARIAN' || e.lbl === 'KEHADIRAN') {
       dayVals.SH = e.val;
@@ -1624,7 +1656,7 @@ function extractDayVals(group, row, startCursor) {
       || l === 'L.PAGI' || l === 'LEMBUR PAGI' || l === 'LEMBUR MASUK' || l === 'OT IN' || l === 'OT MASUK'
       || (l === 'LP' && (hasExplicitLs || (cinPos !== -1 && e.subIdx < cinPos)));
     const isLpsAlias = l === 'LPS' || l === 'JLS' || l === 'LS' || l === 'LOUT' || l === 'L.OUT' || l === 'L_OUT'
-      || l === 'L.SORE' || l === 'L.PULANG' || l === 'LMB' || l === 'LBR' || l === 'LEMBUR'
+      || l === 'L.SORE' || l === 'L.PULANG' || l === 'LMB' || l === 'LEMBUR'
       || l === 'LEMBUR SORE' || l === 'LEMBUR PULANG' || l === 'OT' || l === 'OT OUT' || l === 'OT PULANG'
       || (l === 'LP' && !hasExplicitLs && (cinPos === -1 || e.subIdx > cinPos));
 
@@ -2128,6 +2160,8 @@ function applyFreshLemburConfig(freshConfig) {
     if (c1) {
       currentData.lemburRules = freshRules;
       currentData.lemburRounding = freshRounding;
+      normalizeAttendanceDatasetFormat(currentData);
+      renderTableBody();
       renderDashboard(currentData);
       anyChanged = true;
     }
@@ -2138,6 +2172,8 @@ function applyFreshLemburConfig(freshConfig) {
     if (c2) {
       bulananData.lemburRules = freshRules;
       bulananData.lemburRounding = freshRounding;
+      normalizeAttendanceDatasetFormat(bulananData, { isBulanan: true });
+      renderBulananTableBody();
       anyChanged = true;
     }
   }
