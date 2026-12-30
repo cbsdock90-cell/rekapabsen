@@ -1,5 +1,5 @@
 // Web App URL Google Apps Script (API JSON)
-const API_URL = 'https://script.google.com/macros/s/AKfycbyh_MzoduIn-TzVdJ_UuILQB9-Fo9hXuaccdzA9IBLnqHn8mY42uD2PhAhFf7CrB4Pi/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbw2fIJDuBbtarEZGMjoxH_YIWVHTGJZ29sDJZ2ywgoLCle1MvEBh3cB3mKMxnKkDfXp/exec';
 
 let currentData = null;
 let bulananData = null;
@@ -929,10 +929,18 @@ function normalizeAttendanceDatasetFormat(data, options) {
         const lsVal = formatTimeCellDisplay(getRaw('LS'));
         const hasAnyTime = isFilledValue(lpVal) || isFilledValue(cinVal) || isFilledValue(coutVal) || isFilledValue(lsVal);
 
+        const lbrIdx = plan.slotOffsets['LBR'];
+        const origLbrCell = (lbrIdx !== undefined && origSlice[lbrIdx]) ? origSlice[lbrIdx] : null;
+        const isManualLbr = Boolean(origLbrCell && origLbrCell.manual);
+        const manualLbrNum = isManualLbr ? parseNumIndo(origLbrCell.v) : null;
+        const hasValidManualLbr = isManualLbr && manualLbrNum !== null && manualLbrNum >= 0;
+
         let lbrVal = '-';
         let baseOtPoints = 0;
         let hasBaseOtEntry = false;
-        if (normLemburRules.length > 0) {
+        if (hasValidManualLbr) {
+          lbrVal = formatNumIndo(manualLbrNum);
+        } else if (normLemburRules.length > 0) {
           const otInfo = calculateDailyOvertime({ LPP: lpVal, LPS: lsVal }, normLemburRules, lemburRounding);
           if (otInfo && otInfo.entries && otInfo.entries.length > 0) {
             hasBaseOtEntry = true;
@@ -990,8 +998,10 @@ function normalizeAttendanceDatasetFormat(data, options) {
           if (hadHolidayPresence) {
             hmVal = '-';
             hmNum = null;
-            const holidayTotal = (hasBaseOtEntry && baseOtPoints > 0) ? ((baseOtPoints * 2) + 12) : 12;
-            lbrVal = formatNumIndo(holidayTotal);
+            if (!hasValidManualLbr) {
+              const holidayTotal = (hasBaseOtEntry && baseOtPoints > 0) ? ((baseOtPoints * 2) + 12) : 12;
+              lbrVal = formatNumIndo(holidayTotal);
+            }
           }
         }
 
@@ -1013,7 +1023,7 @@ function normalizeAttendanceDatasetFormat(data, options) {
         newCells.push({ v: cinVal, bg: '', fg: '' });
         newCells.push({ v: coutVal, bg: '', fg: '' });
         newCells.push({ v: lsVal, bg: '', fg: '' });
-        newCells.push({ v: lbrVal, bg: '', fg: '' });
+        newCells.push(hasValidManualLbr ? { v: lbrVal, bg: '', fg: '', manual: true } : { v: lbrVal, bg: '', fg: '' });
         newCells.push({ v: hmVal, bg: '', fg: '' });
         newCells.push(buildKetCellObject(ketVal));
         newCells.push({ v: tlVal, bg: '', fg: '' });
@@ -1470,7 +1480,23 @@ function formatTimeCellDisplay(val) {
       return formatClockMin(totalMin);
     }
   }
+  const m = s.match(/^(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?\s*(AM|PM)?$/i);
+  if (m) {
+    let hh = parseInt(m[1], 10);
+    const mm = parseInt(m[2], 10);
+    const ampm = m[4] ? m[4].toUpperCase() : '';
+    if (ampm === 'PM' && hh < 12) hh += 12;
+    if (ampm === 'AM' && hh === 12) hh = 0;
+    if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+      return String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
+    }
+  }
   return s;
+}
+
+function formatTimeInputHm(val) {
+  const formatted = formatTimeCellDisplay(val);
+  return /^\d{2}:\d{2}$/.test(formatted) ? formatted : '';
 }
 
 function parseTimeMinutes(val) {
@@ -1733,7 +1759,7 @@ function calculateEveningOvertimeOut(timeStr, normRules, roundingRules) {
  * serta fallback berdasarkan posisi kolom terhadap CIN jika nama header berbeda.
  */
 function extractDayVals(group, row, startCursor) {
-  const dayVals = { LPP: '-', CIN: '-', COT: '-', SH: '-', KET: '-', LPS: '-', LBR: '-', TL: '-' };
+  const dayVals = { LPP: '-', CIN: '-', COT: '-', SH: '-', KET: '-', LPS: '-', LBR: '-', LBR_MANUAL: false, TL: '-' };
   const rawEntries = [];
   let cursor = startCursor;
 
@@ -1741,7 +1767,7 @@ function extractDayVals(group, row, startCursor) {
     const cellObj = row.cells[cursor] || { v: '' };
     const lbl = String(sc.label || '').trim().toUpperCase();
     const val = String(cellObj.v || '').trim() || '-';
-    rawEntries.push({ subIdx: subIdx, lbl: lbl, val: val, mapped: false });
+    rawEntries.push({ subIdx: subIdx, lbl: lbl, val: val, manual: Boolean(cellObj && cellObj.manual), mapped: false });
     cursor++;
   });
 
@@ -1757,6 +1783,7 @@ function extractDayVals(group, row, startCursor) {
       e.mapped = true;
     } else if (e.lbl === 'LBR' || e.lbl === 'JAM LEMBUR') {
       dayVals.LBR = e.val;
+      dayVals.LBR_MANUAL = Boolean(e.manual);
       e.mapped = true;
     } else if (e.lbl === 'HM' || e.lbl === 'SH' || e.lbl === 'STATUS HARIAN' || e.lbl === 'KEHADIRAN') {
       dayVals.SH = e.val;
@@ -1877,13 +1904,37 @@ function isDayHolidayConvertedToLbr(group, row, dayVals, holidayMap) {
   return hasAnyTime || (shNum !== null && shNum > 0) || (lbrNum !== null && lbrNum > 0);
 }
 
+function parseManualLbrInput(raw) {
+  const s = String(raw != null ? raw : '').trim();
+  if (!s || s === '-') {
+    return { isEmpty: true, valid: true, value: null, formatted: '' };
+  }
+  const norm = s.replace(/\s+/g, '').replace(',', '.');
+  if (!/^\d+(?:\.\d+)?$/.test(norm)) {
+    return { isEmpty: false, valid: false, value: null, formatted: '' };
+  }
+  const num = parseFloat(norm);
+  if (isNaN(num) || !isFinite(num) || num < 0) {
+    return { isEmpty: false, valid: false, value: null, formatted: '' };
+  }
+  const rounded = Math.round(num * 100) / 100;
+  return { isEmpty: false, valid: true, value: rounded, formatted: formatNumIndo(rounded) };
+}
+
 function renderOvertimeCalcHtml(otInfo) {
   if (!otInfo || !otInfo.entries || otInfo.entries.length === 0) {
     return '-';
   }
-  const timeEntries = otInfo.entries.filter(e => !e.isHolidayReplacement);
+  const timeEntries = otInfo.entries.filter(e => !e.isHolidayReplacement && !e.isManualOverride);
   const multiSource = timeEntries.length > 1;
   return otInfo.entries.map(entry => {
+    if (entry.isManualOverride) {
+      const autoNote = (entry.autoPoints > 0 && Math.abs(entry.autoPoints - entry.totalPoints) > 0.0001)
+        ? (' <span style="color:#64748b; font-size:10.5px;">(otomatis: ' + escapeHtml(formatNumIndo(entry.autoPoints)) + ' Jam)</span>')
+        : '';
+      return '<div class="ot-calc-line"><span class="ot-round-tag ot-manual-tag">Manual LBR</span>'
+        + 'Diubah manual = <strong>' + escapeHtml(formatNumIndo(entry.totalPoints)) + ' Jam</strong>' + autoNote + '</div>';
+    }
     if (entry.isHolidayReplacement) {
       if (entry.basePoints > 0) {
         return '<div class="ot-calc-line"><span class="ot-round-tag">Libur/Minggu</span>('
@@ -1973,23 +2024,42 @@ function computeEmployeeAttendanceStats(row, dataset) {
       const tlNum = parseNumIndo(dayVals.TL);
       const isHolidayConv = isDayHolidayConvertedToLbr(group, row, dayVals, dataset && dataset.holidayMap);
       const baseOtInfo = calculateDailyOvertime(dayVals, normLemburRules, lemburRounding);
-      const otInfo = applyHolidayOvertimeConversion(baseOtInfo, isHolidayConv);
+      const autoOtInfo = applyHolidayOvertimeConversion(baseOtInfo, isHolidayConv);
+      const isManualLbr = Boolean(dayVals.LBR_MANUAL);
+      const manualLbrNum = isManualLbr ? parseNumIndo(dayVals.LBR) : null;
+      const hasValidManualLbr = isManualLbr && manualLbrNum !== null && manualLbrNum >= 0;
+      const otInfo = hasValidManualLbr
+        ? {
+          entries: [{
+            isManualOverride: true,
+            totalPoints: manualLbrNum,
+            autoPoints: autoOtInfo.totalPoints || 0
+          }],
+          rawHours: manualLbrNum > 0 ? (autoOtInfo.rawHours || 0) : 0,
+          totalPoints: manualLbrNum,
+          isManualOverride: true
+        }
+        : autoOtInfo;
+      const hasLemburEffective = hasValidManualLbr ? (manualLbrNum > 0) : hasLembur;
 
       let statusText = 'Libur / -';
       let statusClass = 'pill-lain';
 
       if (isHolidayConv) {
-        statusText = 'Hadir + Lembur';
-        statusClass = 'pill-lembur';
+        statusText = hasLemburEffective ? 'Hadir + Lembur' : 'Hadir';
+        statusClass = hasLemburEffective ? 'pill-lembur' : 'pill-hadir';
       } else if (shNum !== null && shNum > 0) {
         hadirHari += shNum;
         totalSH += shNum;
         hariKerjaBayar += shNum;
-        statusText = hasLembur ? 'Hadir + Lembur' : 'Hadir';
-        statusClass = hasLembur ? 'pill-lembur' : 'pill-hadir';
+        statusText = hasLemburEffective ? 'Hadir + Lembur' : 'Hadir';
+        statusClass = hasLemburEffective ? 'pill-lembur' : 'pill-hadir';
       } else if (hasCheckInOrOut && ketUpper !== 'A' && ketUpper !== 'ALPHA' && ketUpper !== 'ALPA') {
-        statusText = hasLembur ? 'Hadir + Lembur' : 'Hadir';
-        statusClass = hasLembur ? 'pill-lembur' : 'pill-hadir';
+        statusText = hasLemburEffective ? 'Hadir + Lembur' : 'Hadir';
+        statusClass = hasLemburEffective ? 'pill-lembur' : 'pill-hadir';
+      } else if (hasValidManualLbr && manualLbrNum > 0 && ketUpper !== 'A' && ketUpper !== 'ALPHA' && ketUpper !== 'ALPA') {
+        statusText = 'Lembur';
+        statusClass = 'pill-lembur';
       } else if (!ketUpper || ketUpper === '0' || ketUpper === 'OFF') {
         liburHari++;
       }
@@ -2029,7 +2099,7 @@ function computeEmployeeAttendanceStats(row, dataset) {
         statusClass = 'pill-lain';
       }
 
-      if (hasLembur || isHolidayConv) {
+      if (hasValidManualLbr ? (manualLbrNum > 0) : (hasLembur || isHolidayConv)) {
         lemburHari++;
         if (hasLpp) lemburLppCount++;
         if (hasLps) lemburLpsCount++;
@@ -2329,7 +2399,7 @@ function buildModalInlineEditorRowHtml(colSpanCount) {
         + st.records.map(function (rec, i) {
           const sel = i === st.selectedRecordIdx ? ' selected' : '';
           return '<option value="' + i + '"' + sel + '>'
-            + escapeHtml((rec.id || '-') + ' (Baris ' + rec.rowNumber + ' \u2022 CIN: ' + (rec.checkIn || '-') + ' \u2022 COT: ' + (rec.checkOut || '-') + ')')
+            + escapeHtml((rec.id || '-') + ' (Baris ' + rec.rowNumber + ' \u2022 CIN: ' + formatTimeCellDisplay(rec.checkIn) + ' \u2022 COT: ' + formatTimeCellDisplay(rec.checkOut) + ')')
             + '</option>';
         }).join('')
         + '</select></div>';
@@ -2348,19 +2418,23 @@ function buildModalInlineEditorRowHtml(colSpanCount) {
       + '  <div class="emp-inline-grid">'
       + '    <div class="emp-inline-field">'
       + '      <label for="empInlineLp"><span>LP (Lembur Pagi)</span><button type="button" class="emp-inline-clear-btn" title="Kosongkan LP" onclick="clearModalInlineTimeField(\'empInlineLp\')">&times;</button></label>'
-      + '      <input id="empInlineLp" type="time" step="1" value="' + escapeHtml(st.form.lp || '') + '" oninput="updateModalInlineOvertimePreview()" onchange="updateModalInlineOvertimePreview()" />'
+      + '      <input id="empInlineLp" type="time" value="' + escapeHtml(formatTimeInputHm(st.form.lp)) + '" oninput="updateModalInlineOvertimePreview()" onchange="updateModalInlineOvertimePreview()" />'
       + '    </div>'
       + '    <div class="emp-inline-field">'
       + '      <label for="empInlineCin"><span>C-IN (Masuk)</span><button type="button" class="emp-inline-clear-btn" title="Kosongkan C-IN" onclick="clearModalInlineTimeField(\'empInlineCin\')">&times;</button></label>'
-      + '      <input id="empInlineCin" type="time" step="1" value="' + escapeHtml(st.form.cin || '') + '" oninput="updateModalInlineOvertimePreview()" onchange="updateModalInlineOvertimePreview()" />'
+      + '      <input id="empInlineCin" type="time" value="' + escapeHtml(formatTimeInputHm(st.form.cin)) + '" oninput="updateModalInlineOvertimePreview()" onchange="updateModalInlineOvertimePreview()" />'
       + '    </div>'
       + '    <div class="emp-inline-field">'
       + '      <label for="empInlineCout"><span>C-OUT (Pulang)</span><button type="button" class="emp-inline-clear-btn" title="Kosongkan C-OUT" onclick="clearModalInlineTimeField(\'empInlineCout\')">&times;</button></label>'
-      + '      <input id="empInlineCout" type="time" step="1" value="' + escapeHtml(st.form.cout || '') + '" oninput="updateModalInlineOvertimePreview()" onchange="updateModalInlineOvertimePreview()" />'
+      + '      <input id="empInlineCout" type="time" value="' + escapeHtml(formatTimeInputHm(st.form.cout)) + '" oninput="updateModalInlineOvertimePreview()" onchange="updateModalInlineOvertimePreview()" />'
       + '    </div>'
       + '    <div class="emp-inline-field">'
       + '      <label for="empInlineLs"><span>LS (Lembur Sore)</span><button type="button" class="emp-inline-clear-btn" title="Kosongkan LS" onclick="clearModalInlineTimeField(\'empInlineLs\')">&times;</button></label>'
-      + '      <input id="empInlineLs" type="time" step="1" value="' + escapeHtml(st.form.ls || '') + '" oninput="updateModalInlineOvertimePreview()" onchange="updateModalInlineOvertimePreview()" />'
+      + '      <input id="empInlineLs" type="time" value="' + escapeHtml(formatTimeInputHm(st.form.ls)) + '" oninput="updateModalInlineOvertimePreview()" onchange="updateModalInlineOvertimePreview()" />'
+      + '    </div>'
+      + '    <div class="emp-inline-field">'
+      + '      <label for="empInlineLbr"><span>LBR (Jam)</span><button type="button" class="emp-inline-clear-btn" title="Kosongkan LBR (kembali ke hitung otomatis)" onclick="clearModalInlineLbrField()">&times;</button></label>'
+      + '      <input id="empInlineLbr" type="text" inputmode="decimal" placeholder="Otomatis" value="' + escapeHtml(st.form.lbr || '') + '" oninput="updateModalInlineOvertimePreview()" onchange="updateModalInlineOvertimePreview()" />'
       + '    </div>'
       + '    <div class="emp-inline-field">'
       + '      <label for="empInlineStatus"><span>Status / HM &amp; KET</span></label>'
@@ -2420,6 +2494,7 @@ function updateModalInlineOvertimePreview() {
   const cinEl = document.getElementById('empInlineCin');
   const coutEl = document.getElementById('empInlineCout');
   const lsEl = document.getElementById('empInlineLs');
+  const lbrEl = document.getElementById('empInlineLbr');
   const stEl = document.getElementById('empInlineStatus');
   const lpVal = lpEl ? formatTimeCellDisplay(lpEl.value) : '-';
   const cinVal = cinEl ? formatTimeCellDisplay(cinEl.value) : '-';
@@ -2439,10 +2514,45 @@ function updateModalInlineOvertimePreview() {
       ds.holidayMap
     );
   }
-  const otInfo = applyHolidayOvertimeConversion(baseOtInfo, isHolidayConv);
-  const hasEntry = otInfo && otInfo.entries && otInfo.entries.length > 0;
-  calcEl.innerHTML = hasEntry ? renderOvertimeCalcHtml(otInfo) : 'Tidak ada lembur';
-  ptsEl.textContent = hasEntry ? (formatNumIndo(otInfo.totalPoints) + ' Jam') : '-';
+  const autoOtInfo = applyHolidayOvertimeConversion(baseOtInfo, isHolidayConv);
+  const autoPoints = (autoOtInfo && autoOtInfo.totalPoints > 0) ? autoOtInfo.totalPoints : 0;
+
+  const parsedLbr = parseManualLbrInput(lbrEl ? lbrEl.value : '');
+  if (lbrEl) {
+    lbrEl.placeholder = autoPoints > 0 ? ('Auto: ' + formatNumIndo(autoPoints)) : 'Otomatis';
+    lbrEl.classList.toggle('is-manual-lbr', !parsedLbr.isEmpty && parsedLbr.valid);
+  }
+
+  if (!parsedLbr.isEmpty) {
+    if (!parsedLbr.valid) {
+      calcEl.innerHTML = '<span style="color:#dc2626; font-weight:600;">Format LBR tidak valid (gunakan angka, misal: 2 atau 4,5)</span>';
+      ptsEl.textContent = '-';
+      return;
+    }
+    const manualOtInfo = {
+      entries: [{
+        isManualOverride: true,
+        totalPoints: parsedLbr.value,
+        autoPoints: autoPoints
+      }],
+      totalPoints: parsedLbr.value,
+      isManualOverride: true
+    };
+    calcEl.innerHTML = renderOvertimeCalcHtml(manualOtInfo);
+    ptsEl.textContent = formatNumIndo(parsedLbr.value) + ' Jam';
+    return;
+  }
+
+  const hasEntry = autoOtInfo && autoOtInfo.entries && autoOtInfo.entries.length > 0;
+  calcEl.innerHTML = hasEntry ? renderOvertimeCalcHtml(autoOtInfo) : 'Tidak ada lembur';
+  ptsEl.textContent = hasEntry ? (formatNumIndo(autoOtInfo.totalPoints) + ' Jam') : '-';
+}
+
+function clearModalInlineLbrField() {
+  const el = document.getElementById('empInlineLbr');
+  if (!el) return;
+  el.value = '';
+  updateModalInlineOvertimePreview();
 }
 
 function clearModalInlineTimeField(inputId) {
@@ -2496,7 +2606,7 @@ function openModalInlineEdit(detailIdx) {
     selectedRecordIdx: 0,
     syncLaporanBulanan: src === 'bulanan',
     error: '',
-    form: { lp: '', cin: '', cout: '', ls: '', statusKehadiran: '', tl: '' }
+    form: { lp: '', cin: '', cout: '', ls: '', lbr: '', statusKehadiran: '', tl: '' }
   };
 
   renderEmployeeModal(activeModalEmpIdx, src);
@@ -2520,10 +2630,11 @@ function openModalInlineEdit(detailIdx) {
       activeModalInlineEdit.records = records;
       activeModalInlineEdit.selectedRecordIdx = 0;
       activeModalInlineEdit.form = {
-        lp: rec.lemburPagi || '',
-        cin: rec.checkIn || '',
-        cout: rec.checkOut || '',
-        ls: rec.lemburSore || '',
+        lp: formatTimeInputHm(rec.lemburPagi),
+        cin: formatTimeInputHm(rec.checkIn),
+        cout: formatTimeInputHm(rec.checkOut),
+        ls: formatTimeInputHm(rec.lemburSore),
+        lbr: rec.jamLembur !== undefined && rec.jamLembur !== null ? String(rec.jamLembur) : '',
         statusKehadiran: rec.statusKehadiran || '',
         tl: rec.statusTerlambat !== '' ? rec.statusTerlambat : ''
       };
@@ -2536,6 +2647,7 @@ function openModalInlineEdit(detailIdx) {
         cin: '',
         cout: '',
         ls: '',
+        lbr: '',
         statusKehadiran: '1',
         tl: '0'
       };
@@ -2585,10 +2697,11 @@ function onModalInlineSelectRecord() {
   const rec = activeModalInlineEdit.records[idx];
   activeModalInlineEdit.selectedRecordIdx = idx;
   activeModalInlineEdit.form = {
-    lp: rec.lemburPagi || '',
-    cin: rec.checkIn || '',
-    cout: rec.checkOut || '',
-    ls: rec.lemburSore || '',
+    lp: formatTimeInputHm(rec.lemburPagi),
+    cin: formatTimeInputHm(rec.checkIn),
+    cout: formatTimeInputHm(rec.checkOut),
+    ls: formatTimeInputHm(rec.lemburSore),
+    lbr: rec.jamLembur !== undefined && rec.jamLembur !== null ? String(rec.jamLembur) : '',
     statusKehadiran: rec.statusKehadiran || '',
     tl: rec.statusTerlambat !== '' ? rec.statusTerlambat : ''
   };
@@ -2621,13 +2734,14 @@ function applySavedAbsenRecordsToDatasetRow(dataset, origIdx, groupIdx, recordsL
       : 0;
   }
 
-  const merged = { LP: '-', 'C-IN': '-', 'C-OUT': '-', LS: '-', HM: '-', KET: '-', TL: '-' };
+  const merged = { LP: '-', 'C-IN': '-', 'C-OUT': '-', LS: '-', LBR_MANUAL: '', HM: '-', KET: '-', TL: '-' };
   (Array.isArray(recordsList) ? recordsList : []).forEach(function (rec) {
     if (!rec) return;
     const lp = formatTimeCellDisplay(rec.lemburPagi);
     const cin = formatTimeCellDisplay(rec.checkIn);
     const cout = formatTimeCellDisplay(rec.checkOut);
     const ls = formatTimeCellDisplay(rec.lemburSore);
+    const parsedLbr = parseManualLbrInput(rec.jamLembur);
     const hk = parseStatusKehadiranToHmKetLocal(rec.statusKehadiran);
     const tlRaw = String(rec.statusTerlambat != null ? rec.statusTerlambat : '').trim();
     const tl = tlRaw !== '' ? tlRaw : '-';
@@ -2636,6 +2750,7 @@ function applySavedAbsenRecordsToDatasetRow(dataset, origIdx, groupIdx, recordsL
     if (cin !== '-') merged['C-IN'] = cin;
     if (cout !== '-') merged['C-OUT'] = cout;
     if (ls !== '-') merged.LS = ls;
+    if (!parsedLbr.isEmpty && parsedLbr.valid) merged.LBR_MANUAL = parsedLbr.formatted;
     if (hk.ket !== '-') merged.KET = hk.ket;
     if (hk.hm !== '-') merged.HM = hk.hm;
     if (merged.KET === 'A') merged.HM = '-';
@@ -2650,6 +2765,11 @@ function applySavedAbsenRecordsToDatasetRow(dataset, origIdx, groupIdx, recordsL
     else if (slot === 'C-IN') row.cells[cellIdx] = { v: merged['C-IN'], bg: '', fg: '' };
     else if (slot === 'C-OUT') row.cells[cellIdx] = { v: merged['C-OUT'], bg: '', fg: '' };
     else if (slot === 'LS') row.cells[cellIdx] = { v: merged.LS, bg: '', fg: '' };
+    else if (slot === 'LBR') {
+      row.cells[cellIdx] = merged.LBR_MANUAL !== ''
+        ? { v: merged.LBR_MANUAL, bg: '', fg: '', manual: true }
+        : { v: '-', bg: '', fg: '', manual: false };
+    }
     else if (slot === 'HM') row.cells[cellIdx] = { v: merged.HM, bg: '', fg: '' };
     else if (slot === 'KET') row.cells[cellIdx] = buildKetCellObject(merged.KET);
     else if (slot === 'TL') row.cells[cellIdx] = { v: merged.TL, bg: '', fg: '' };
@@ -2870,21 +2990,31 @@ function saveModalInlineEdit(event) {
   const row = dataset.rows[origIdx];
   const empInfo = resolveModalEmployeeInfo(row, src);
 
-  const lpVal = (document.getElementById('empInlineLp') && document.getElementById('empInlineLp').value || '').trim();
-  const cinVal = (document.getElementById('empInlineCin') && document.getElementById('empInlineCin').value || '').trim();
-  const coutVal = (document.getElementById('empInlineCout') && document.getElementById('empInlineCout').value || '').trim();
-  const lsVal = (document.getElementById('empInlineLs') && document.getElementById('empInlineLs').value || '').trim();
+  const lpVal = formatTimeInputHm(document.getElementById('empInlineLp') && document.getElementById('empInlineLp').value);
+  const cinVal = formatTimeInputHm(document.getElementById('empInlineCin') && document.getElementById('empInlineCin').value);
+  const coutVal = formatTimeInputHm(document.getElementById('empInlineCout') && document.getElementById('empInlineCout').value);
+  const lsVal = formatTimeInputHm(document.getElementById('empInlineLs') && document.getElementById('empInlineLs').value);
+  const lbrRaw = (document.getElementById('empInlineLbr') && document.getElementById('empInlineLbr').value || '').trim();
+  const parsedLbr = parseManualLbrInput(lbrRaw);
   const statusVal = (document.getElementById('empInlineStatus') && document.getElementById('empInlineStatus').value || '').trim();
   const tlVal = (document.getElementById('empInlineTl') && document.getElementById('empInlineTl').value || '').trim();
   const syncEl = document.getElementById('empInlineSyncLaporan');
   const shouldSyncLaporan = src === 'bulanan' && (!syncEl || syncEl.checked);
 
-  if (st.mode === 'create' && !statusVal && !lpVal && !cinVal && !coutVal && !lsVal) {
-    setModalInlineEditorMsg('error', 'Isi minimal Jam Absen atau Status Kehadiran terlebih dahulu.');
+  if (!parsedLbr.valid) {
+    setModalInlineEditorMsg('error', 'LBR (Jam Lembur) harus berupa angka >= 0 (contoh: 2, 4,5, atau 0).');
     return;
   }
 
-  st.form = { lp: lpVal, cin: cinVal, cout: coutVal, ls: lsVal, statusKehadiran: statusVal, tl: tlVal };
+  const lbrPayloadVal = parsedLbr.isEmpty ? '' : String(parsedLbr.value);
+  const lbrDisplayVal = parsedLbr.isEmpty ? '' : parsedLbr.formatted;
+
+  if (st.mode === 'create' && !statusVal && !lpVal && !cinVal && !coutVal && !lsVal && parsedLbr.isEmpty) {
+    setModalInlineEditorMsg('error', 'Isi minimal Jam Absen, LBR, atau Status Kehadiran terlebih dahulu.');
+    return;
+  }
+
+  st.form = { lp: lpVal, cin: cinVal, cout: coutVal, ls: lsVal, lbr: lbrDisplayVal, statusKehadiran: statusVal, tl: tlVal };
   st.syncLaporanBulanan = shouldSyncLaporan;
   st.saving = true;
   st.error = '';
@@ -2928,6 +3058,7 @@ function saveModalInlineEdit(event) {
         checkIn: cinVal,
         checkOut: coutVal,
         lemburSore: lsVal,
+        jamLembur: lbrDisplayVal,
         statusKehadiran: statusVal,
         statusTerlambat: tlVal
       }];
@@ -3003,6 +3134,7 @@ function saveModalInlineEdit(event) {
       checkIn: cinVal,
       checkOut: coutVal,
       lemburSore: lsVal,
+      jamLembur: lbrPayloadVal,
       statusKehadiran: statusVal,
       statusTerlambat: tlVal
     };
@@ -3031,6 +3163,7 @@ function saveModalInlineEdit(event) {
       checkIn: cinVal,
       checkOut: coutVal,
       lemburSore: lsVal,
+      jamLembur: lbrPayloadVal,
       statusKehadiran: statusVal,
       statusTerlambat: tlVal
     };
@@ -10506,10 +10639,10 @@ function populateEditAbsenForm(rec) {
   document.getElementById('eaRefNik').textContent = rec.nik || '-';
   document.getElementById('eaRefTanggal').textContent = rec.tanggal || '-';
 
-  document.getElementById('eaLpp').value = rec.lemburPagi || '';
-  document.getElementById('eaCheckIn').value = rec.checkIn || '';
-  document.getElementById('eaCheckOut').value = rec.checkOut || '';
-  document.getElementById('eaLps').value = rec.lemburSore || '';
+  document.getElementById('eaLpp').value = formatTimeInputHm(rec.lemburPagi);
+  document.getElementById('eaCheckIn').value = formatTimeInputHm(rec.checkIn);
+  document.getElementById('eaCheckOut').value = formatTimeInputHm(rec.checkOut);
+  document.getElementById('eaLps').value = formatTimeInputHm(rec.lemburSore);
   document.getElementById('eaStatusKehadiran').value = rec.statusKehadiran || '';
   document.getElementById('eaStatusTerlambat').value = rec.statusTerlambat !== '' ? rec.statusTerlambat : '';
 
@@ -10855,8 +10988,8 @@ function applyInputAbsenPreset(preset) {
   const defaultSh = isInputAbsenDateHolidayOrSunday(dt) ? '1,5' : '1';
 
   if (preset === 'hadir_normal') {
-    cinEl.value = '08:00:00';
-    cotEl.value = '16:00:00';
+    cinEl.value = '08:00';
+    cotEl.value = '16:00';
     stEl.value = defaultSh;
     tlEl.value = '0';
   } else if (preset === '1' || preset === '1,5' || preset === '0,5' || preset === 'Lembur Pagi') {
